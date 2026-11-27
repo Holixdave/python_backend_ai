@@ -1263,8 +1263,12 @@ def save_uploads_to_workspace(userid: Optional[str], file_urls: list, file_names
         content = fetch_raw_file_content(url)
         saved, path = False, None
         if _looks_binary(content):
-            content = ("[Binary file — not shown as text. It's saved in the workspace; use workspace_read "
-                       "(it extracts pdf/docx/xlsx) or run_code to inspect it.]")
+            if os.path.splitext(filename)[1].lower() in (".opus", ".ogg", ".oga", ".mp3", ".m4a", ".wav", ".webm", ".flac", ".mpga", ".mpeg"):
+                content = ("[Audio file (voice note / recording) — it can't be shown as text. It's saved in the workspace; "
+                           "call transcribe_audio_file with its path to get the words.]")
+            else:
+                content = ("[Binary file — not shown as text. It's saved in the workspace; use workspace_read "
+                           "(it extracts pdf/docx/xlsx) or run_code to inspect it.]")
         if userid:
             try:
                 from gpt2_workspace import workspace_save_upload

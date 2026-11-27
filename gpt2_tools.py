@@ -355,6 +355,7 @@ from elections_tool import get_election_results
 from compose_tools import draft_message, show_recipe
 from collab_docs import create_doc, list_docs, read_doc, update_doc, share_doc, export_doc
 from mcp_connect import mcp_list_servers, mcp_list_tools, mcp_call_tool
+from audio_tool import transcribe_audio_file
 
 TOOL_REGISTRY.update({
     "search_places": search_places, "get_sports": get_sports, "get_election_results": get_election_results,
@@ -362,8 +363,10 @@ TOOL_REGISTRY.update({
     "create_doc": create_doc, "list_docs": list_docs, "read_doc": read_doc, "update_doc": update_doc,
     "share_doc": share_doc, "export_doc": export_doc,
     "mcp_list_servers": mcp_list_servers, "mcp_list_tools": mcp_list_tools, "mcp_call_tool": mcp_call_tool,
+    "transcribe_audio_file": transcribe_audio_file,
 })
 TOOL_DESCRIPTIONS.update({
+    "transcribe_audio_file": "Turn a voice note or audio recording the user attached (WhatsApp .opus, .ogg, .m4a, .mp3, .wav, .webm, .flac) into TEXT. Args: path (a workspace file, usually uploads/<name>) OR url (a public link to the audio) — give one of them; language (optional, default auto-detect). Returns the transcript and detected language — if the user wants it translated, translate it yourself and reply with just the final text, ready to copy.",
     "search_places": "Find real places (restaurants, pharmacies, schools, ATMs, landmarks) near the user or in a named area and show them on a MAP card with addresses and links. Use it for 'where can I find / nearest / places to ...' questions. Pass `near` when the user names an area.",
     "get_sports": "Live scores, recent results, upcoming fixtures, or the league table for NFL, NBA, MLB, NHL, WNBA, college sports, Premier League, La Liga, Serie A, Bundesliga, Ligue 1, MLS, Champions League, Europa League or World Cup. Shows a scores/standings CARD. Use this instead of search_web for any sports score or table.",
     "get_election_results": "Current or final result of ONE election race or ballot measure (not polls or predictions). US races use the Associated Press feed when available; otherwise it uses a web search and says the figures are unofficial. Never state a winner the result doesn't say was called.",

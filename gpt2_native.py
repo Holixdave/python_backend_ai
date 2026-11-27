@@ -666,6 +666,7 @@ _LABELS = {
     "search_places": lambda a: f"Finding {_short(a.get('query'))}" + (f" near {_short(a.get('near'))}" if a.get("near") else ""),
     "get_sports": lambda a: f"Checking {_short(a.get('league'))} {a.get('data_type') or 'scores'}",
     "get_election_results": lambda a: "Checking election results",
+    "transcribe_audio_file": lambda a: f"Listening to {_short(a.get('path'))}",
     "draft_message": lambda a: "Drafting a message",
     "show_recipe": lambda a: f"Writing the recipe for {_short(a.get('title'))}",
     "create_doc": lambda a: f"Creating the document {_short(a.get('title'))}",
