@@ -485,7 +485,8 @@ def get_user_notes(userid: str, limit: int = 20) -> list:
             .limit(limit)
             .stream()
         )
-        notes = [d.to_dict().get("note") for d in docs if d.to_dict().get("note")]
+        # Each note carries its `id` so edit_note / delete_note / copy_note_to_doc (notebook="memory") can target it.
+        notes = [{"id": d.id, "note": (d.to_dict() or {}).get("note")} for d in docs if (d.to_dict() or {}).get("note")]
         notes.reverse()
         return notes
     except Exception as e:
@@ -537,7 +538,9 @@ def get_study_notes(userid: str, limit: int = 20) -> list:
         for d in docs:
             data = d.to_dict() or {}
             if data.get("content"):
-                notes.append({"title": data.get("title") or data.get("subject"), "content": data.get("content")})
+                # `id` is what edit_note / delete_note / copy_note_to_doc take (notebook="study").
+                notes.append({"id": d.id, "title": data.get("title") or data.get("subject"),
+                              "content": data.get("content")})
         return notes
     except Exception as e:
         print(f"[STUDY_NOTES] fetch failed for userid={userid!r}: {e}")

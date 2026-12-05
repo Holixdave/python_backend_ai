@@ -356,6 +356,7 @@ from compose_tools import draft_message, show_recipe
 from collab_docs import create_doc, list_docs, read_doc, update_doc, share_doc, export_doc
 from mcp_connect import mcp_list_servers, mcp_list_tools, mcp_call_tool
 from audio_tool import transcribe_audio_file
+from notes_tools import edit_note, delete_note, copy_note_to_doc
 
 TOOL_REGISTRY.update({
     "search_places": search_places, "get_sports": get_sports, "get_election_results": get_election_results,
@@ -364,8 +365,12 @@ TOOL_REGISTRY.update({
     "share_doc": share_doc, "export_doc": export_doc,
     "mcp_list_servers": mcp_list_servers, "mcp_list_tools": mcp_list_tools, "mcp_call_tool": mcp_call_tool,
     "transcribe_audio_file": transcribe_audio_file,
+    "edit_note": edit_note, "delete_note": delete_note, "copy_note_to_doc": copy_note_to_doc,
 })
 TOOL_DESCRIPTIONS.update({
+    "edit_note": "Change an EXISTING saved note in place — use this, never save_study_note/save_user_note, when the user wants a note fixed, reworded or added to. Get its id from get_study_notes (notebook='study') or get_user_notes (notebook='memory') first, then pass the COMPLETE new text. The user sees a green/red preview and must approve; if they decline, don't retry.",
+    "delete_note": "Delete ONE saved note for good (one call per note). Get its id from get_study_notes or get_user_notes first. The user sees the note in red and must approve; if they decline, don't retry.",
+    "copy_note_to_doc": "Copy a saved note into a NEW editable document (open / share / download as Word or PDF). The note stays as it is. Get its id from get_study_notes or get_user_notes first.",
     "transcribe_audio_file": "Turn a voice note or audio recording the user attached (WhatsApp .opus, .ogg, .m4a, .mp3, .wav, .webm, .flac) into TEXT. Args: path (a workspace file, usually uploads/<name>) OR url (a public link to the audio) — give one of them; language (optional, default auto-detect). Returns the transcript and detected language — if the user wants it translated, translate it yourself and reply with just the final text, ready to copy.",
     "search_places": "Find real places (restaurants, pharmacies, schools, ATMs, landmarks) near the user or in a named area and show them on a MAP card with addresses and links. Use it for 'where can I find / nearest / places to ...' questions. Pass `near` when the user names an area.",
     "get_sports": "Live scores, recent results, upcoming fixtures, or the league table for NFL, NBA, MLB, NHL, WNBA, college sports, Premier League, La Liga, Serie A, Bundesliga, Ligue 1, MLS, Champions League, Europa League or World Cup. Shows a scores/standings CARD. Use this instead of search_web for any sports score or table.",

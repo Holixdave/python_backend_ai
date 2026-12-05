@@ -88,7 +88,7 @@ _TOOL_NAMES = (
     "get_user_notes", "get_user_profile", "output_files", "publish_page", "remove_background",
     "run_code", "save_study_note", "save_user_note", "schedule_reminder", "search_github",
     "search_images", "search_web", "result_more", "build_file", "edit_file",
-    "edit_file_by_intent",
+    "edit_file_by_intent", "edit_note", "delete_note", "copy_note_to_doc",
 )
 _INTERNAL_NAME_RE = re.compile(
     r"\b(?:workspace_[a-z_]+|" + "|".join(_TOOL_NAMES) + r")\b"       # tool / function names

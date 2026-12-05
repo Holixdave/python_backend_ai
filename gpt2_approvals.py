@@ -300,6 +300,12 @@ def needs_approval(tool: str, args: dict, ctx: dict) -> Optional[dict]:
                 "target": f"{server} › {name}  {str(args.get('arguments_json') or '')[:400]}",
                 "why": "This acts on your account in another app.", "risk": "high", "timeoutS": COMMAND_TIMEOUT_S}
 
+    if tool in ("edit_note", "delete_note"):
+        # Always ask, with a red/green diff of the change. None = invalid call (bad id / no change):
+        # the tool reports that itself and touches nothing.
+        import notes_tools
+        return notes_tools.approval_spec(tool, args, ctx.get("userid"))
+
     url = fetch_target(tool, args)
     if url is None:
         return None       # not a link tool, or no usable link in the args (the tool reports that itself)
@@ -317,7 +323,9 @@ def needs_approval(tool: str, args: dict, ctx: dict) -> Optional[dict]:
 
 def _deny_message(spec: dict, decision: str) -> str:
     what = ("run that command" if spec["kind"] == "command"
-            else "use that connected app" if spec["kind"] == "mcp" else f"fetch {spec['target']}")
+            else "use that connected app" if spec["kind"] == "mcp"
+            else "edit that note" if spec["kind"] == "note_edit"
+            else "delete that note" if spec["kind"] == "note_delete" else f"fetch {spec['target']}")
     if decision == TIMEOUT:
         return (f"NOT DONE: the user did not respond in time, so OOOR did not {what}. Nothing was approved. "
                 "Do not call this tool again this turn. Tell the user plainly that you didn't do it because "
@@ -335,16 +343,19 @@ def check(tool: str, args: dict, ctx: dict) -> Optional[str]:
         spec = needs_approval(tool, args, ctx)
     except Exception as e:      # a bug in the policy must never run an unchecked tool OR crash the turn
         print(f"[APPROVALS] policy error for {tool}: {type(e).__name__}: {e}")
+        if tool in ("edit_note", "delete_note"):        # couldn't build the "are you sure?" -> don't change notes
+            return "NOT DONE: couldn't prepare the approval request for this note change. Tell the user it didn't work."
         spec = None
     if spec is None:
         return None
 
     approver = _approver.get()
     if approver is None:
+        # Note edits/deletes always fail closed: changing the user's own notes without a yes is never OK.
         return ("NOT DONE: this needs the user's approval but there is no way to ask in this session. "
-                "Tell the user plainly.") if strict() else None
+                "Tell the user plainly.") if (strict() or spec.get("failClosed")) else None
 
-    key = f"{spec['kind']}:{spec['target']}"
+    key = spec.get("key") or f"{spec['kind']}:{spec['target']}"
     approved = ctx.setdefault("_approved", set())
     refused = ctx.setdefault("_refused", {})
     if key in approved:

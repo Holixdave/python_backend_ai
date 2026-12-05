@@ -114,3 +114,38 @@ Common keys: `notifType`, `jobId`, `recipientId` (the phone ignores a push for a
 | `ai_clear` | `approvalId`, `status` | removes that approval notification |
 
 Switch a user off: `users/{uid}.aiPushEnabled = false`. The phone shows nothing while the AI chat is on screen.
+
+## 8. Notes: edit / delete approval and the `note_change` card (red / green)
+
+Tools: `edit_note`, `delete_note`, `copy_note_to_doc` (notes_tools.py). Notebooks: `study` = `users/{uid}/study_notes`,
+`memory` = `users/{uid}/ai_notes`. `get_study_notes` / `get_user_notes` now return each note's `id`.
+
+**Diff format** (used in both places below): `{segments: [{op, text}], added, removed, truncated}`.
+Draw the segments in order, inline: `op: "same"` plain, `"add"` **green** (new text), `"del"` **red**, struck through
+(removed text). `added` / `removed` are word counts. Skipping every `add` gives the old note; skipping every `del` gives the new one.
+
+**1. Approval request** (before anything changes). The reply doc's `approval` gets the usual fields plus:
+
+| field | value |
+|---|---|
+| `kind` | `note_edit` or `note_delete` |
+| `title` | "OOOR wants to edit a note" / "OOOR wants to delete a note" |
+| `target` | note title or start of the note, and which notebook |
+| `why` | "Adds N word(s), removes M." (edit) / "The note will be removed for good." (delete) |
+| `risk` | `normal` (edit) / `high` (delete) |
+| `diff` | the red/green preview — **show it in the approval sheet** |
+| `titleDiff` | only when the title changes (study notes) |
+| `notebook`, `noteId` | which note |
+
+Answer exactly like other approvals (`approvalDecision: {id, decision: "allow" | "deny"}`). No "always allow" option.
+An app that doesn't know these kinds never answers → **expired = not changed** (fails closed). With no approval UI at all
+(`/ai-query-stream`) edits and deletes are refused.
+
+**2. After the change**, the reply's `blocks` get a card:
+
+```json
+{ "type": "card", "card": { "type": "note_change", "action": "edit" | "delete", "notebook": "study" | "memory",
+  "note_id": "...", "title": "...", "diff": { ... }, "title_diff": { ... } } }
+```
+
+`delete` cards are all red. `copy_note_to_doc` doesn't ask and returns the normal `doc` card.
