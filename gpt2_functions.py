@@ -527,14 +527,18 @@ def get_study_notes(userid: str, limit: int = 20) -> list:
             firestore.client()
             .collection("users").document(userid)
             .collection("study_notes")
-            .order_by("created_at", direction=firestore.Query.DESCENDING)
+            # save_study_note writes "timestamp", not "created_at". Firestore's order_by silently drops every
+            # doc that lacks the field, so ordering by "created_at" returned nothing at all.
+            .order_by("timestamp", direction=firestore.Query.DESCENDING)
             .limit(limit)
             .stream()
         )
-        return [
-            {"content": d.to_dict().get("content"), "subject": d.to_dict().get("subject")}
-            for d in docs if d.to_dict().get("content")
-        ]
+        notes = []
+        for d in docs:
+            data = d.to_dict() or {}
+            if data.get("content"):
+                notes.append({"title": data.get("title") or data.get("subject"), "content": data.get("content")})
+        return notes
     except Exception as e:
         print(f"[STUDY_NOTES] fetch failed for userid={userid!r}: {e}")
         return []
