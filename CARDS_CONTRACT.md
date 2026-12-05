@@ -163,3 +163,26 @@ Study notes / Geography
 
 First line = which note (`Study notes / …` or `Memories / …`), then the diff.
 `copy_note_to_doc` doesn't ask and returns the normal `doc` card.
+
+## 9. Pictures a tool looks at (design_check, analyze_image), live
+
+While `design_check` renders a page / PDF / slide to PNG, or `analyze_image` opens a photo, each picture is sent
+the moment it exists, not all at once at the end. Two places get it:
+
+**Tool chip** (`blocks[]` item with `type: "tool"`), updated live on the reply doc:
+
+```json
+{ "type": "tool", "id": "...", "tool": "design_check", "ok": null,
+  "progressText": "Looking at page 2 of 3",
+  "images": [ {"url": ".../step-image/abc", "label": "page 1", "ok": true},
+              {"url": ".../step-image/def", "label": "page 2", "ok": null} ] }
+```
+
+`ok` per picture: `null` = looking at it now (show a spinner on it), `true` = fine, `false` = problem found or it
+couldn't be seen. `progressText` is there only while the tool runs, so show it under the chip title and drop it once
+the chip's `ok` is set. The final chip keeps `images`.
+
+**Thought sheet** (`thinkingSteps[]`): ONE `kind: "vision"` step per look, replaced in place as it goes:
+"Looking at page 1 of 3" → "Looking at page 2 of 3" … → "Checked site.html — looks fine". Its `images` grows the same way.
+
+Image URLs are served by this backend (`GET /step-image/{token}`, kept a few hours) from `PUBLIC_BASE_URL`.

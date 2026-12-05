@@ -17,7 +17,8 @@ ORDERED events so the app can draw it the way it happened:
 Event contract (every yielded dict has a "type"):
   {"type":"text",        "delta": str}
   {"type":"tool_call",   "id", "tool", "args", "text", "icon", "call"}      (a chip)
-  {"type":"tool_result", "id", "tool", "ok": bool, "summary": str}
+  {"type":"tool_result", "id", "tool", "ok": bool, "summary": str, "output", "images"?}
+  {"type":"tool_progress","id", "tool", "images":[{"url","label","ok"}], "text"}   (a looking tool, per picture)
   {"type":"block",       "kind": "images"|"file"|"sources"|"code", ...payload}
   {"type":"ask_user",    ...payload}                  (turn ends, no final)
   {"type":"final",       "answer", "blocks":[...], "segments", "sources", "images",
@@ -25,7 +26,7 @@ Event contract (every yielded dict has a "type"):
 
 Saved/final `blocks` (ordered):
   {"type":"text",   "text": str, "segments": [...]}
-  {"type":"tool",   "id","tool","text","icon","ok"}
+  {"type":"tool",   "id","tool","text","icon","ok", "images"?}   images: what design_check / analyze_image looked at
   {"type":"images", "images":[...]}
   {"type":"file",   "file":{"filename","url"}}
   {"type":"sources","sources":[{"title","url"}]}
@@ -736,6 +737,46 @@ def tool_output_preview(tool: str, ok: bool, result_str: str, cap: int = 1500) -
     return (result_str or "")[:cap]
 
 
+def _run_looking(execute, name: str, args: dict, session_context: dict):
+    """Runs a tool that LOOKS at pictures on a worker thread and yields ("view", {...}) for each picture the
+    moment the tool reports it (step_events.view), then ("done", (ok, result)). The thread gets a copy of this
+    context, so approvals and other context-bound state still work."""
+    import contextvars
+    import queue
+    import threading
+    import step_events
+
+    q: "queue.Queue" = queue.Queue()
+    box: dict = {}
+
+    def work():
+        token = step_events.set_reporter(lambda v: q.put(("view", v)))
+        try:
+            box["res"] = execute(name, args, session_context)
+        except Exception as e:                              # execute() shouldn't raise; never hang if it does
+            box["res"] = (False, f"{name} failed: {type(e).__name__}: {e}")
+        finally:
+            step_events.reset_reporter(token)
+            q.put(("end", None))
+
+    ctx = contextvars.copy_context()
+    threading.Thread(target=ctx.run, args=(work,), daemon=True, name=f"look-{name}").start()
+    while True:
+        kind, item = q.get()
+        if kind == "end":
+            break
+        yield "view", item
+    yield "done", box.get("res") or (False, f"{name} returned nothing")
+
+
+def _view_text(tool: str, args: dict, v: dict) -> str:
+    """'Looking at page 2 of 3' / 'Looking at Image 1' for one picture of a look in progress."""
+    label = str(v.get("label") or "the picture")
+    total = int(v.get("total") or 0)
+    of = f" of {total}" if total > 1 and v.get("index") else ""
+    return f"Looking at {label}{of}" if v.get("ok") is None else f"Looked at {label}{of}"
+
+
 def _look_label(tool: str, args: dict):
     """(while looking, when done, when it could not look) — for tools that LOOK at something; else None."""
     if tool == "design_check":
@@ -1162,6 +1203,26 @@ def run_native_turn(messages: list, providers: list, session_context: dict, *,
 
             if bad_args:
                 ok, result = False, bad_args
+            elif look:
+                # Show each picture in the sheet the moment it exists ("Looking at page 1", then page 2 …),
+                # on the Thought step AND on this tool's chip, instead of all at once when the tool ends.
+                live_views: list = []
+                ok, result = False, ""
+                for kind, item in _run_looking(execute, name, args, session_context):
+                    if kind == "done":
+                        ok, result = item
+                        break
+                    shown = {"url": item["url"], "label": item["label"], "ok": item["ok"]}
+                    same = next((i for i, x in enumerate(live_views) if x["url"] == shown["url"]), None)
+                    if same is None:
+                        live_views.append(shown)
+                    else:
+                        live_views[same] = shown
+                    chip["images"] = list(live_views)
+                    yield {"type": "status", "text": _view_text(name, args, item), "detail": None, "icon": "vision",
+                           "kind": "vision", "ok": None, "images": list(live_views), "tool": name, "progress": True}
+                    yield {"type": "tool_progress", "id": cid, "tool": name, "images": list(live_views),
+                           "text": _view_text(name, args, item)}
             else:
                 ok, result = execute(name, args, session_context)
             ok = bool(ok) and not _result_failed(result)      # {"success": false} is a failure even if nothing crashed
@@ -1192,6 +1253,8 @@ def run_native_turn(messages: list, providers: list, session_context: dict, *,
                        "ok": look_ok, "images": viewed, "tool": name}
             chip["ok"] = ok
             chip["output"] = tool_output_preview(name, ok, result)
+            if look and viewed:
+                chip["images"] = viewed                       # the final pictures, with how each one went
             if ok:
                 state["tools_ok"].append(name)
             try:
@@ -1200,7 +1263,7 @@ def run_native_turn(messages: list, providers: list, session_context: dict, *,
             except Exception as e:                           # bookkeeping must never break a turn
                 print(f"[NATIVE] file tracking skipped: {type(e).__name__}: {e}")
             yield {"type": "tool_result", "id": cid, "tool": name, "ok": ok, "summary": (result or "")[:300],
-                   "output": chip["output"]}
+                   "output": chip["output"], **({"images": chip["images"]} if chip.get("images") else {})}
             # For the backend's memory (turn_memory.py): what was done, with the code, so a later "continue" or
             # "show me that code" works. Not shown in the app.
             try:

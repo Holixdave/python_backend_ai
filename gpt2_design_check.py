@@ -453,7 +453,12 @@ def design_check(userid: str, path: str, kind: str = "auto", brief: str = "") ->
 
         pages = []
         reviewer_problems: list = []
-        for label, data in images:
+        view_urls: list = []               # each picture is stored ONCE, shown live, then reused for the summary
+        import step_events
+        for n, (label, data) in enumerate(images, 1):
+            url = _store_view(data)
+            view_urls.append(url)
+            step_events.view(label, url, None, n, len(images))          # "Looking at page n" + the picture, now
             why: list = []
             verdict = _look(kind, brief, label, _to_data_url(data), why)
             page = {
@@ -465,6 +470,7 @@ def design_check(userid: str, path: str, kind: str = "auto", brief: str = "") ->
                 page["reason"] = why[-1]
                 reviewer_problems.append(why[-1])
             pages.append(page)
+            step_events.view(label, url, bool(page["ok"]), n, len(images))   # judged: fine / problem or not seen
 
         visual_issues = [f"{p['page']}: {i}" for p in pages if p["ok"] is False for i in p["issues"]]
         unchecked = [p["page"] for p in pages if p["ok"] is None]
@@ -493,7 +499,7 @@ def design_check(userid: str, path: str, kind: str = "auto", brief: str = "") ->
             res["not_tested"] = limits
         # Pictures of what was looked at, for the app's Thought sheet. The loop removes this key before the
         # model sees the result (it is for the user, not for the model).
-        views = _publish_views(userid, images, pages)
+        views = _publish_views(userid, images, pages, view_urls)
         if views:
             res["_viewed_images"] = views
 
@@ -530,20 +536,27 @@ def _view_jpeg(img_bytes: bytes) -> tuple:
         return img_bytes, "image/png", "png"
 
 
-def _publish_views(userid: str, images: list, pages: list) -> list:
-    """
-    The pictures the reviewer looked at, for the app's Thought sheet: [{"label", "url", "ok"}].
-    Kept in this server's memory for a few hours (see step_images.py) - nothing is uploaded to storage.
-    """
-    out = []
+def _store_view(data: bytes) -> str:
+    """Keeps one rendered picture for the app (step_images: this server's memory, a few hours). '' on failure."""
     try:
         import step_images
-        for i, (label, data) in enumerate(images):
-            url = step_images.store(data)
+        return step_images.store(data)
+    except Exception as e:
+        print(f"[DESIGN_CHECK] could not keep a page view: {type(e).__name__}: {e}")
+        return ""
+
+
+def _publish_views(userid: str, images: list, pages: list, urls: Optional[list] = None) -> list:
+    """
+    The pictures the reviewer looked at, for the app's sheet: [{"label", "url", "ok"}].
+    `urls` are the ones already stored while looking (so nothing is stored twice).
+    """
+    out = []
+    for i, (label, data) in enumerate(images):
+        url = urls[i] if urls and i < len(urls) else _store_view(data)
+        if url:
             page = pages[i] if i < len(pages) else {}
             out.append({"label": label, "url": url, "ok": page.get("ok")})
-    except Exception as e:
-        print(f"[DESIGN_CHECK] could not keep page views: {type(e).__name__}: {e}")
     return out
 
 

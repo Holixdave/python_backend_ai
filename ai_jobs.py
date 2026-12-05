@@ -120,6 +120,12 @@ def _today() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+def _step_images(images) -> list:
+    """Pictures a tool looked at, as the app draws them: [{"url", "label", "ok"}] (ok None = still looking)."""
+    return [{"url": i.get("url"), "label": i.get("label") or "", "ok": i.get("ok")}
+            for i in (images or []) if isinstance(i, dict) and i.get("url")]
+
+
 def _clean(value):
     """Firestore only takes plain JSON-ish values; round-trip anything odd."""
     return json.loads(json.dumps(value, default=str))
@@ -417,11 +423,22 @@ def _run_job(uid: str, req: JobRequest, query: str, premium: bool, model_name: s
                                 "text": event.get("text") or "", "icon": event.get("icon"), "ok": None,
                                 "input": event.get("input"), "output": None})
             push_blocks(force=True)
+        elif et == "tool_progress":
+            # A looking tool (design_check / analyze_image) showing each picture as it gets to it.
+            for b in live_blocks:
+                if b.get("type") == "tool" and b.get("id") == event.get("id"):
+                    b["images"] = _step_images(event.get("images"))
+                    if event.get("text"):
+                        b["progressText"] = event["text"]
+            push_blocks(force=True)
         elif et == "tool_result":
             for b in live_blocks:
                 if b.get("type") == "tool" and b.get("id") == event.get("id"):
                     b["ok"] = bool(event.get("ok"))
                     b["output"] = event.get("output")
+                    b.pop("progressText", None)
+                    if event.get("images"):
+                        b["images"] = _step_images(event["images"])
             push_blocks(force=True)
         elif et == "block":
             kind = event.get("kind")
@@ -505,8 +522,7 @@ def _run_job(uid: str, req: JobRequest, query: str, premium: bool, model_name: s
                     if event.get("kind") == "vision":
                         # "Looking at …" (ok=None) first, then the result REPLACES it, so the sheet shows one
                         # step per look, with the picture(s) and whether it worked.
-                        step["images"] = [{"url": i.get("url"), "label": i.get("label") or "", "ok": i.get("ok")}
-                                          for i in (event.get("images") or []) if isinstance(i, dict) and i.get("url")]
+                        step["images"] = _step_images(event.get("images"))
                         step["ok"] = event.get("ok")
                         if event.get("analysis") is not None or event.get("ok") is not None:
                             if event.get("tool") is None:        # the user's own attachment (not a tool)
@@ -515,7 +531,8 @@ def _run_job(uid: str, req: JobRequest, query: str, premium: bool, model_name: s
                         pending = next((i for i in range(len(steps) - 1, -1, -1)
                                         if steps[i].get("kind") == "vision" and steps[i].get("ok") is None
                                         and steps[i].get("tool") == step["tool"]), None)
-                        if pending is not None and event.get("ok") is not None:
+                        # A result, or the next picture of the same look ("progress"), replaces the pending step.
+                        if pending is not None and (event.get("ok") is not None or event.get("progress")):
                             steps[pending] = step
                         else:
                             steps.append(step)
