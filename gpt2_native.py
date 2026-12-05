@@ -661,6 +661,7 @@ _LABELS = {
     "get_user_notes": lambda a: "Checking your notes",
     "save_study_note": lambda a: "Saving a study note",
     "get_study_notes": lambda a: "Checking your study notes",
+    "read_note": lambda a: "Opening your note",
     "edit_note": lambda a: "Editing your note",
     "delete_note": lambda a: "Deleting your note",
     "copy_note_to_doc": lambda a: "Copying your note into a document",

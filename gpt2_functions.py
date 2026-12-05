@@ -516,10 +516,11 @@ def save_study_note(userid: str, content: str, title: str = None) -> bool:
 
 def get_study_notes(userid: str, limit: int = 20) -> list:
     """
-    Retrieve the user's saved study notes/questions, newest first — so the
-    AI can look them up when the user says "check my study notes" or
-    "help me solve the questions I saved". Never raises; returns [] on
-    any failure or if nothing's saved yet.
+    List the user's saved study notes, newest first — an INDEX only, not the
+    notes themselves: id, title, size and date per note (plus a short preview
+    when a note has no title). The AI picks the ones it needs and opens them
+    with read_note(note_id). Never raises; returns [] on any failure or if
+    nothing's saved yet.
     """
     if not userid:
         return []
@@ -537,10 +538,19 @@ def get_study_notes(userid: str, limit: int = 20) -> list:
         notes = []
         for d in docs:
             data = d.to_dict() or {}
-            if data.get("content"):
-                # `id` is what edit_note / delete_note / copy_note_to_doc take (notebook="study").
-                notes.append({"id": d.id, "title": data.get("title") or data.get("subject"),
-                              "content": data.get("content")})
+            content = str(data.get("content") or "")
+            if not content:
+                continue
+            # `id` is what read_note / edit_note / delete_note / copy_note_to_doc take (notebook="study").
+            entry = {"id": d.id, "title": data.get("title") or data.get("subject") or None,
+                     "chars": len(content), "lines": content.count("\n") + 1}
+            ts = data.get("updated_at") or data.get("timestamp")
+            if hasattr(ts, "isoformat"):
+                entry["saved"] = ts.isoformat()[:16].replace("T", " ")
+            if not entry["title"]:                      # untitled: a few words so the AI can tell notes apart
+                one_line = " ".join(content.split())
+                entry["preview"] = one_line[:60] + ("…" if len(one_line) > 60 else "")
+            notes.append(entry)
         return notes
     except Exception as e:
         print(f"[STUDY_NOTES] fetch failed for userid={userid!r}: {e}")

@@ -320,7 +320,7 @@ TOOL_DESCRIPTIONS = {
     "save_user_note": "Save a fact or preference about the current user for future conversations.",
     "get_user_notes": "Retrieve previously saved facts/notes about the current user.",
     "save_study_note": "Save a drafted question or note to the user's JAMB study notebook.",
-    "get_study_notes": "Retrieve the user's saved JAMB study notes/questions to review or help solve.",
+    "get_study_notes": "List the user's saved JAMB study notes — id, title, size and date only (a short preview if untitled), not the text. Then open the ones you need with read_note.",
     "schedule_reminder": "Schedule a push-notification reminder for the user at a specific future time.",
     "generate_image": "Generate a brand-new AI image from a text description and show it in a real gallery, same as search_images.",
     "run_code": "Actually execute code you wrote (python/javascript/bash) in a sandbox and get back real stdout/stderr/exit_code — use this whenever the user asks you to run/execute/test code, not just to verify build_file's output. Supports an optional packages list (python only) to auto-install third-party imports like numpy/requests before running — no separate pip install step needed. To READ files the user already has, pass input_files=[workspace paths/folders] — they are copied into ./inputs/ for that run (open('inputs/data.csv')); without it the code starts in an EMPTY folder and cannot see any workspace file. For a whole project with its own files/tests use workspace_run. To produce a real file (audio, image, pdf, zip, csv, etc.), write it into the ./outputs/ folder from your code, e.g. open('outputs/tone.wav','wb'); every file saved there lands in your workspace under outputs/ and is listed in `saved_to_workspace` — it is NOT shown to the user until you call output_files with those paths. Never claim the user has a file unless output_files returned it.",
@@ -356,7 +356,7 @@ from compose_tools import draft_message, show_recipe
 from collab_docs import create_doc, list_docs, read_doc, update_doc, share_doc, export_doc
 from mcp_connect import mcp_list_servers, mcp_list_tools, mcp_call_tool
 from audio_tool import transcribe_audio_file
-from notes_tools import edit_note, delete_note, copy_note_to_doc
+from notes_tools import read_note, edit_note, delete_note, copy_note_to_doc
 
 TOOL_REGISTRY.update({
     "search_places": search_places, "get_sports": get_sports, "get_election_results": get_election_results,
@@ -365,10 +365,11 @@ TOOL_REGISTRY.update({
     "share_doc": share_doc, "export_doc": export_doc,
     "mcp_list_servers": mcp_list_servers, "mcp_list_tools": mcp_list_tools, "mcp_call_tool": mcp_call_tool,
     "transcribe_audio_file": transcribe_audio_file,
-    "edit_note": edit_note, "delete_note": delete_note, "copy_note_to_doc": copy_note_to_doc,
+    "read_note": read_note, "edit_note": edit_note, "delete_note": delete_note, "copy_note_to_doc": copy_note_to_doc,
 })
 TOOL_DESCRIPTIONS.update({
-    "edit_note": "Change an EXISTING saved note in place — use this, never save_study_note/save_user_note, when the user wants a note fixed, reworded or added to. Get its id from get_study_notes (notebook='study') or get_user_notes (notebook='memory') first, then pass the COMPLETE new text. The user sees a green/red preview and must approve; if they decline, don't retry.",
+    "read_note": "Open ONE saved note in full by its id (from get_study_notes or get_user_notes). Only open the notes you need; read a note before editing it.",
+    "edit_note": "Change an EXISTING saved note in place — use this, never save_study_note/save_user_note, when the user wants a note fixed, reworded or added to. Get its id from get_study_notes (notebook='study') or get_user_notes (notebook='memory'), open it with read_note, then pass the COMPLETE new text. The user sees a green/red preview and must approve; if they decline, don't retry.",
     "delete_note": "Delete ONE saved note for good (one call per note). Get its id from get_study_notes or get_user_notes first. The user sees the note in red and must approve; if they decline, don't retry.",
     "copy_note_to_doc": "Copy a saved note into a NEW editable document (open / share / download as Word or PDF). The note stays as it is. Get its id from get_study_notes or get_user_notes first.",
     "transcribe_audio_file": "Turn a voice note or audio recording the user attached (WhatsApp .opus, .ogg, .m4a, .mp3, .wav, .webm, .flac) into TEXT. Args: path (a workspace file, usually uploads/<name>) OR url (a public link to the audio) — give one of them; language (optional, default auto-detect). Returns the transcript and detected language — if the user wants it translated, translate it yourself and reply with just the final text, ready to copy.",

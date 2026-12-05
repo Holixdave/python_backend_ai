@@ -143,6 +143,32 @@ def _changed(summary: str, nb: str, note_id: str, label: str, d: dict) -> dict:
               added=d["added"], removed=d["removed"], notebook=nb, note_id=note_id)
 
 
+def read_note(userid: str, note_id: str, notebook: str = "study") -> dict:
+    """
+    Open ONE saved note in full. get_study_notes only lists ids, titles and sizes, so call this for the notes
+    you actually need. Read a note before editing it (edit_note needs the complete new text).
+
+    Args:
+        note_id: the note's id from get_study_notes / get_user_notes
+        notebook: "study" (study notebook, default) or "memory" (facts saved about the user)
+    """
+    try:
+        nb = _notebook(notebook)
+        _, data = _load(userid, nb, note_id)
+        text = _text(nb, data)
+        out = {"success": True, "id": note_id, "notebook": nb, "title": _title(nb, data) or None,
+               "chars": len(text), "content": text}
+        ts = data.get("updated_at") or data.get(NOTEBOOKS[nb][3])
+        if hasattr(ts, "isoformat"):
+            out["saved"] = ts.isoformat()[:16].replace("T", " ")
+        return out
+    except NoteError as e:
+        return fail(str(e))
+    except Exception as e:
+        print(f"[NOTES] read failed for userid={userid!r}: {type(e).__name__}: {e}")
+        return fail(f"Couldn't open the note ({type(e).__name__}). Tell the user it didn't work.")
+
+
 def edit_note(userid: str, note_id: str, content: str, title: str = "", notebook: str = "study") -> dict:
     """
     Change an EXISTING saved note in place (never save a new one to "fix" an old one). The user is shown what

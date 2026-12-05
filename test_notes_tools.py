@@ -147,6 +147,21 @@ class Tools(Base):
         self.assertEqual(r["diff"], "@@ line 1 @@\n- The capital of Nigeria is Lagos.")
         self.assertFalse(nt.delete_note(UID, "n1")["success"])
 
+    def test_read_note(self):
+        r = nt.read_note(UID, "n1")
+        self.assertTrue(r["success"], r)
+        self.assertEqual((r["id"], r["title"], r["content"], r["chars"]),
+                         ("n1", "Geo", "The capital of Nigeria is Lagos.", 32))
+        self.assertEqual(nt.read_note(UID, "m1", notebook="memory")["content"], "User studies medicine")
+        self.assertFalse(nt.read_note(UID, "nope")["success"])
+
+    def test_read_does_not_ask(self):
+        token = ap.set_approver(lambda spec: ap.DENY)
+        try:
+            self.assertIsNone(ap.check("read_note", {"note_id": "n1"}, {"userid": UID}))
+        finally:
+            ap.reset_approver(token)
+
     def test_copy_to_doc_leaves_note(self):
         r = nt.copy_note_to_doc(UID, "n1")
         self.assertTrue(r["success"], r)
