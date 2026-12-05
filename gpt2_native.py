@@ -662,6 +662,7 @@ _LABELS = {
     "get_user_notes": lambda a: "Checking your notes",
     "save_study_note": lambda a: "Saving a study note",
     "get_study_notes": lambda a: "Checking your study notes",
+    "view_image": lambda a: "Looking at the image",
     "read_note": lambda a: "Opening your note",
     "edit_note": lambda a: "Editing your note",
     "delete_note": lambda a: "Deleting your note",
@@ -774,7 +775,9 @@ def _view_text(tool: str, args: dict, v: dict) -> str:
     label = str(v.get("label") or "the picture")
     total = int(v.get("total") or 0)
     of = f" of {total}" if total > 1 and v.get("index") else ""
-    return f"Looking at {label}{of}" if v.get("ok") is None else f"Looked at {label}{of}"
+    head, _, when = label.partition(" · ")              # video frames: "frame 2 · 0:04" -> "frame 2 of 6 · 0:04"
+    shown = f"{head}{of} · {when}" if when else f"{label}{of}"
+    return f"Looking at {shown}" if v.get("ok") is None else f"Looked at {shown}"
 
 
 def _look_label(tool: str, args: dict):
@@ -782,7 +785,7 @@ def _look_label(tool: str, args: dict):
     if tool == "design_check":
         what = os.path.basename(str((args or {}).get("path") or "")) or "the design"
         return (f"Looking at {_short(what, 40)}", f"Checked {_short(what, 40)}", f"Couldn't look at {_short(what, 40)}")
-    if tool == "analyze_image":
+    if tool in ("analyze_image", "view_image"):
         return ("Looking at the image", "Looked at the image", "Couldn't view the image")
     return None
 

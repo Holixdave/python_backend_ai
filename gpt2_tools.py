@@ -342,7 +342,7 @@ TOOL_DESCRIPTIONS = {
     "publish_page": "Publish ONE self-contained HTML page (all CSS/JS inline) to a public https link the user can open and share. ONLY call this after the user has said yes to publishing. Args: html (complete page), title (short). Returns the public url.",
     "workspace_append": "Add text to the END of a workspace file (creates it if missing). Use it to build a LONG file in parts: workspace_write part 1, then workspace_append each next part (each ending at a full paragraph/section/function), deliver=true only on the last part. Never send a long file in one huge call.",
     "save_pasted_text": "Save text the USER PASTED into a .txt/.md file exactly as they wrote it - the backend copies it, you do NOT retype it. Use whenever the user pastes a long text and asks to package/put/save it in a text file. source='this_message' (default) or 'earlier_message' when they pasted it before. Delivers the file by default.",
-    "design_check": "LOOK at a visual file you built - a website (.html), a .pdf or an image - and get a real verdict: it runs static checks, renders the pages, and shows each to a vision reviewer. Call it after you build a page/PDF/design and again after each fix (max 3 rounds). Returns status passed / needs_fixes / not_visually_verified plus the exact issues to fix.",
+    "design_check": "LOOK at a visual file in the workspace - a website (.html), a .pdf, an image, or a video (.mp4/.mov/.webm: it pulls up to 6 still frames spread across it) - and get a real verdict: it runs static checks, renders the pages or frames, and shows each to a vision reviewer. Call it after you build a page/PDF/design and again after each fix (max 3 rounds). Returns status passed / needs_fixes / not_visually_verified plus the exact issues to fix.",
     "python_check": "Check Python file(s) in the workspace for SYNTAX errors (and undefined names when available) WITHOUT running them; path = a .py file or folder. Call after every write/edit of Python, fix the listed lines, call again. A clean result is NOT proof it runs - then run it with workspace_run.",
     "workspace_zip": "Pack a workspace folder (or everything) into ONE .zip and get a download URL (then pass that URL to output_files to show it).",
 }
@@ -357,6 +357,7 @@ from collab_docs import create_doc, list_docs, read_doc, update_doc, share_doc, 
 from mcp_connect import mcp_list_servers, mcp_list_tools, mcp_call_tool
 from audio_tool import transcribe_audio_file
 from notes_tools import read_note, edit_note, delete_note, copy_note_to_doc
+from image_view import view_image
 
 TOOL_REGISTRY.update({
     "search_places": search_places, "get_sports": get_sports, "get_election_results": get_election_results,
@@ -365,9 +366,11 @@ TOOL_REGISTRY.update({
     "share_doc": share_doc, "export_doc": export_doc,
     "mcp_list_servers": mcp_list_servers, "mcp_list_tools": mcp_list_tools, "mcp_call_tool": mcp_call_tool,
     "transcribe_audio_file": transcribe_audio_file,
+    "view_image": view_image,
     "read_note": read_note, "edit_note": edit_note, "delete_note": delete_note, "copy_note_to_doc": copy_note_to_doc,
 })
 TOOL_DESCRIPTIONS.update({
+    "view_image": "LOOK at one picture by its link and answer a question about it — an image you made with generate_image (check it came out right before you say it did), one from search_images, or any image URL. Not for the user's attached photos (analyze_image) or workspace files and videos (design_check).",
     "read_note": "Open ONE saved note in full by its id (from get_study_notes or get_user_notes). Only open the notes you need; read a note before editing it.",
     "edit_note": "Change an EXISTING saved note in place — use this, never save_study_note/save_user_note, when the user wants a note fixed, reworded or added to. Get its id from get_study_notes (notebook='study') or get_user_notes (notebook='memory'), open it with read_note, then pass the COMPLETE new text. The user sees a green/red preview and must approve; if they decline, don't retry.",
     "delete_note": "Delete ONE saved note for good (one call per note). Get its id from get_study_notes or get_user_notes first. The user sees the note in red and must approve; if they decline, don't retry.",

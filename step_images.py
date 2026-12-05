@@ -17,7 +17,10 @@ from fastapi.responses import Response
 
 router = APIRouter()
 
-PUBLIC_BASE = os.getenv("PUBLIC_BASE_URL", "https://chadivavirtuals.name.ng").rstrip("/")
+# The address the APP loads pictures from. Same order as doc share links (collab_docs): your own domain if set,
+# else Render's own address for this service, else the old default.
+PUBLIC_BASE = (os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL")
+               or "https://chadivavirtuals.name.ng").rstrip("/")
 TTL_SECONDS = int(os.getenv("STEP_IMAGE_TTL", str(6 * 3600)))
 MAX_ITEMS = 300
 MAX_BYTES = 80 * 1024 * 1024

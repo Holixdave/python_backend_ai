@@ -191,6 +191,8 @@ def fetch_target(tool: str, args: dict) -> Optional[str]:
         return str(a.get("url") or "").strip() or None
     if tool == "remove_background":
         return str(a.get("image_url") or "").strip() or None
+    if tool == "view_image":
+        return str(a.get("url") or "").strip() or None
     if tool in ("fetch_github_file", "workspace_github_clone", "workspace_github_folder"):
         path = "" if tool == "workspace_github_clone" else (a.get("path") or "")
         return _github_url(a.get("repo") or "", path, a.get("ref") or "")
@@ -313,6 +315,10 @@ def needs_approval(tool: str, args: dict, ctx: dict) -> Optional[dict]:
         return None
     if _typed_by_user(url, ctx):
         return None
+    if tool == "view_image":
+        import image_view
+        if image_view.shown_this_turn(url, ctx):      # made / found by a tool this turn: the AI may look at it
+            return None
     host = (urlparse(url).hostname or "").lower()
     if host in _own_hosts():
         return None

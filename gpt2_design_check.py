@@ -30,6 +30,8 @@ from collections import Counter
 from typing import Callable, Optional
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_VIDEO_BYTES = 80 * 1024 * 1024
+MAX_VIDEO_FRAMES = 6        # stills pulled evenly across a video, each shown to the reviewer
 MAX_HTML_BYTES = 600_000
 MAX_VIEW_PAGES = 4          # images sent to the vision model per call
 MAX_STORY_PAGES = 8         # HTML pages laid out before we stop
@@ -44,6 +46,7 @@ _PLACEHOLDER_RE = re.compile(
 )
 _SKIP_REF = ("http:", "https:", "//", "data:", "#", "mailto:", "tel:", "javascript:", "blob:")
 _IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+_VIDEO_EXTS = (".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v")
 
 _attempts: dict = {}
 _attempts_lock = threading.Lock()
@@ -227,6 +230,48 @@ def _inline_local_css(html: str, read_local: Callable[[str], Optional[str]]) -> 
     return str(soup)
 
 
+# ── video: still frames ──────────────────────────────────────────────────────
+_DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
+
+
+def _clock(seconds: float) -> str:
+    s = int(round(seconds))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def _video_frames(full: str, n: int = MAX_VIDEO_FRAMES) -> tuple:
+    """([(label, png bytes)], duration seconds): n stills spread evenly across the video, e.g. "frame 2 · 0:04".
+    Uses the same ffmpeg the sandbox uses. Raises RuntimeError with a plain reason on failure."""
+    import subprocess
+    try:
+        from gpt2_sandbox import _ffmpeg_exe
+        exe = _ffmpeg_exe()
+    except Exception:
+        import shutil
+        exe = shutil.which("ffmpeg")
+    if not exe:
+        raise RuntimeError("ffmpeg isn't available on the server, so the video can't be opened")
+    probe = subprocess.run([exe, "-hide_banner", "-i", full], capture_output=True, text=True, timeout=30)
+    m = _DURATION_RE.search(probe.stderr or "")
+    if not m:
+        raise RuntimeError("couldn't read the video (no duration found - is it a real video file?)")
+    duration = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    if duration <= 0:
+        raise RuntimeError("the video is empty (0 seconds long)")
+    count = max(1, min(n, int(duration) + 1))         # a 2-second clip gets 3 frames, not 6 near-identical ones
+    frames = []
+    for i in range(count):
+        t = duration * (i + 0.5) / count               # middle of each slice: never the black first/last frame
+        out = subprocess.run([exe, "-hide_banner", "-loglevel", "error", "-ss", f"{t:.3f}", "-i", full,
+                              "-frames:v", "1", "-vf", f"scale='min({VIEW_WIDTH_PX},iw)':-2",
+                              "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True, timeout=60)
+        if out.returncode == 0 and len(out.stdout) > 100:
+            frames.append((f"frame {i + 1} · {_clock(t)}", out.stdout))
+    if not frames:
+        raise RuntimeError("couldn't pull any frames out of the video")
+    return frames, duration
+
+
 # ── the vision "look" ────────────────────────────────────────────────────────
 _CHECKLIST = (
     "text cut off or running past the edge; overlapping text or elements; unreadable text (low contrast or tiny); "
@@ -237,6 +282,10 @@ _CHECKLIST = (
 
 def _critic_prompt(kind: str, brief: str, label: str) -> str:
     extra = ""
+    if kind == "video":
+        extra = (" This is ONE still frame taken from the video. Judge only what this frame shows: blank or black "
+                 "frames, text cut off or unreadable, garbled or glitched pictures, missing content, things that "
+                 "look broken. Motion blur on moving things is normal - don't report it.")
     if kind == "html":
         extra = (" This preview comes from a simplified renderer (no JavaScript, CSS flex/grid shown stacked, no media "
                  "queries). Do NOT report problems that are caused by that; report only real content and styling problems.")
@@ -356,13 +405,13 @@ def needs_design_check(userid, full: str) -> bool:
 # ── the tool ─────────────────────────────────────────────────────────────────
 def design_check(userid: str, path: str, kind: str = "auto", brief: str = "") -> dict:
     """
-    LOOK at a visual file you built (website .html, .pdf, or an image) and get a real verdict before handing it over.
+    LOOK at a visual file you built (website .html, .pdf, an image, or a video) and get a real verdict before handing it over.
     Runs static checks, renders the pages, and shows each page to a vision reviewer one at a time.
     Call it after every build and again after every fix.
 
     Args:
         path: workspace path of the file to check, e.g. "outputs/guide.pdf" or "site/index.html".
-        kind: "auto" (from the file extension), "pdf", "html" or "image".
+        kind: "auto" (from the file extension), "pdf", "html", "image" or "video" (stills taken across the video).
         brief: one sentence on what the design is meant to be, e.g. "mobile landing page for a bakery".
     """
     from gpt2_workspace import _rate_ok, _safe_path
@@ -378,15 +427,17 @@ def design_check(userid: str, path: str, kind: str = "auto", brief: str = "") ->
     _mark_looked(userid, full)          # an attempt counts for the delivery gate, even if the check itself fails
     if not _rate_ok(userid, "design_check", 40):
         return {"success": False, "error": "design_check limit reached (40 per hour) — try again later."}
-    if os.path.getsize(full) > MAX_FILE_BYTES:
-        return {"success": False, "error": "file is over 10MB — too big to check."}
-
     ext = os.path.splitext(full)[1].lower()
     kind = (kind or "auto").strip().lower()
     if kind == "auto":
-        kind = "pdf" if ext == ".pdf" else "html" if ext in (".html", ".htm") else "image" if ext in _IMAGE_EXTS else ""
-    if kind not in ("pdf", "html", "image"):
-        return {"success": False, "error": f"can't check '{ext or path}' files yet — supported: .pdf, .html, .png/.jpg/.webp."}
+        kind = ("pdf" if ext == ".pdf" else "html" if ext in (".html", ".htm") else "image" if ext in _IMAGE_EXTS
+                else "video" if ext in _VIDEO_EXTS else "")
+    if kind not in ("pdf", "html", "image", "video"):
+        return {"success": False, "error": f"can't check '{ext or path}' files yet — supported: .pdf, .html, "
+                                           ".png/.jpg/.webp, and videos (.mp4/.mov/.webm/.mkv)."}
+    size_cap = MAX_VIDEO_BYTES if kind == "video" else MAX_FILE_BYTES
+    if os.path.getsize(full) > size_cap:
+        return {"success": False, "error": f"file is over {size_cap // (1024 * 1024)}MB — too big to check."}
 
     key = (userid or "anonymous", path)
     with _attempts_lock:
@@ -444,6 +495,16 @@ def design_check(userid: str, path: str, kind: str = "auto", brief: str = "") ->
             if more:
                 truncated_note = f"page is longer than {MAX_STORY_PAGES} screens; only the first {MAX_VIEW_PAGES} were viewed"
             limits = ["JavaScript was not run", "flex/grid layout and media queries are not drawn in the preview"]
+
+        elif kind == "video":
+            static_errors, static_warns = [], []
+            try:
+                images, duration = _video_frames(full)
+            except RuntimeError as e:
+                return {"success": False, "error": str(e)}
+            pages_total = len(images)
+            limits = [f"only {len(images)} still frames of the {_clock(duration)} video were viewed — "
+                      "motion, timing and sound were not checked"]
 
         else:  # image
             static_errors, static_warns = [], []
