@@ -54,6 +54,28 @@ def _status(state: str, completed: bool, detail: str) -> tuple:
 
 
 # ── ESPN (free) ─────────────────────────────────────────────────────────────
+# ESPN's edge (Akamai) answers 403 to non-browser User-Agents and to many datacenter IPs (Render, Cloud Run…),
+# so ESPN calls send a browser-like UA and, on a 403, retry once on ESPN's second public API host.
+_ESPN_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                  "Chrome/124.0 Safari/537.36",
+    "Referer": "https://www.espn.com/",
+}
+_ESPN_HOSTS = ("https://site.api.espn.com", "https://site.web.api.espn.com")
+
+
+def _espn_get(path: str, params: Optional[dict] = None):
+    last = None
+    for host in _ESPN_HOSTS:
+        try:
+            return http_json("GET", f"{host}{path}", params=params, headers=_ESPN_HEADERS)
+        except ProviderError as e:
+            last = e
+            if "403" not in str(e):           # only a block is worth a second host; timeouts/404s are not
+                raise
+    raise last
+
+
 def _espn_scores(league: str, date: str, days: int):
     path = LEAGUES[league][0]
     params = {}
@@ -61,7 +83,7 @@ def _espn_scores(league: str, date: str, days: int):
         d0 = datetime.strptime(date, "%Y-%m-%d")
         d1 = d0 + timedelta(days=max(0, days - 1))
         params["dates"] = d0.strftime("%Y%m%d") if days <= 1 else f"{d0:%Y%m%d}-{d1:%Y%m%d}"
-    data = http_json("GET", f"https://site.api.espn.com/apis/site/v2/sports/{path}/scoreboard", params=params)
+    data = _espn_get(f"/apis/site/v2/sports/{path}/scoreboard", params=params)
     games = []
     for ev in data.get("events") or []:
         comp = (ev.get("competitions") or [{}])[0]
@@ -88,7 +110,7 @@ _ESPN_STATS = [("rank", "#"), ("gamesPlayed", "P"), ("wins", "W"), ("ties", "D")
 
 def _espn_standings(league: str):
     path = LEAGUES[league][0]
-    data = http_json("GET", f"https://site.api.espn.com/apis/v2/sports/{path}/standings")
+    data = _espn_get(f"/apis/v2/sports/{path}/standings")
     groups = data.get("children") or [data]
     rows = []
     for g in groups:
