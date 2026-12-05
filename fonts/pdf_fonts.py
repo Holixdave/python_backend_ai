@@ -13,9 +13,14 @@ reportlab
     canvas.setFont("Poppins-SemiBold", 14)        # any single weight by its full name
     pf.register("Poppins-SemiBold")               # (registering one weight alone also works)
 
-fpdf2
-    fam = pf.add_to_fpdf(pdf, "Lora")             # then pdf.set_font(fam, "B", 12) / "I" / "BI" / ""
+fpdf2  (fonts belong to ONE FPDF object: register them on the exact object you draw on)
+    pdf = pf.new_fpdf("Lora", "Poppins")                    # makes the FPDF AND registers the fonts on it
+    pdf = pf.new_fpdf("Lora", "Poppins", cls=MyPDF)         # same, for your own FPDF subclass (header/footer)
+    pdf.set_font("Poppins", "B", 14)                        # family name + style "", "B", "I" or "BI"
+    fam = pf.add_to_fpdf(pdf, "Lora")             # (or register on an object you already have)
     pf.add_to_fpdf(pdf, "Poppins-SemiBold")       # other weights: use the full name as the family, style ""
+    Never write set_font("poppinsB", ...): the style goes in the 2nd argument. "Undefined font" means the fonts
+    were registered on a DIFFERENT object (e.g. pdf = FPDF(), fonts added, then pdf = MyPDF() made a new one).
 
 PyMuPDF (import fitz)
     page.insert_text((72, 72), "Hi", fontname="PoppinsBold", fontfile=pf.path("Poppins-Bold"))
@@ -197,8 +202,22 @@ def markup(text, font, fallbacks=None):
     return "".join(out)
 
 
+def new_fpdf(*names, cls=None, **kwargs):
+    """Make an fpdf2 document AND register the fonts on it, in one step:
+        pdf = pf.new_fpdf("Lora", "Poppins")              # plain FPDF
+        pdf = pf.new_fpdf("Lora", "Poppins", cls=MyPDF)   # your FPDF subclass (custom header/footer)
+    Then pdf.set_font("Poppins", "B", 14). kwargs go to the class (e.g. orientation="L", format="A4")."""
+    if cls is None:
+        from fpdf import FPDF as cls
+    pdf = cls(**kwargs)
+    for name in names:
+        add_to_fpdf(pdf, name)
+    return pdf
+
+
 def add_to_fpdf(pdf, name):
-    """Register with an fpdf2 FPDF object. Returns the family name to pass to pdf.set_font()."""
+    """Register with an fpdf2 FPDF object. Returns the family name to pass to pdf.set_font().
+    Fonts belong to THIS object only: a new FPDF()/subclass object made later has none (use new_fpdf)."""
     if "-" in name:                                   # a single weight: its own family, no style flag
         fam, style = _split(name)
         face = f"{fam}-{style}"
