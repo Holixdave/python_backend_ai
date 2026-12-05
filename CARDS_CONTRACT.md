@@ -115,14 +115,26 @@ Common keys: `notifType`, `jobId`, `recipientId` (the phone ignores a push for a
 
 Switch a user off: `users/{uid}.aiPushEnabled = false`. The phone shows nothing while the AI chat is on screen.
 
-## 8. Notes: edit / delete approval and the `note_change` card (red / green)
+## 8. Notes: edit / delete approval and the git-style +/- diff
 
 Tools: `edit_note`, `delete_note`, `copy_note_to_doc` (notes_tools.py). Notebooks: `study` = `users/{uid}/study_notes`,
 `memory` = `users/{uid}/ai_notes`. `get_study_notes` / `get_user_notes` now return each note's `id`.
 
-**Diff format** (used in both places below): `{segments: [{op, text}], added, removed, truncated}`.
-Draw the segments in order, inline: `op: "same"` plain, `"add"` **green** (new text), `"del"` **red**, struck through
-(removed text). `added` / `removed` are word counts. Skipping every `add` gives the old note; skipping every `del` gives the new one.
+**Diff format**: the same text the workspace edit tools already send (gpt2_filediff), one line per row:
+
+```
+@@ title @@          header (only when the title changes)
+- Geo                red: removed
++ Geography          green: added
+@@ line 1 @@         header: where a change starts
+  Hmmm               plain: unchanged context
+- 24454              red
++ Qdad               green
+  … 12 more lines    plain: cut off (max 80 lines)
+```
+
+Colour a row by its first two characters: `"- "` red, `"+ "` green, `"@@"` header, anything else plain.
+A delete is all `-` lines. There is no card for note changes.
 
 **1. Approval request** (before anything changes). The reply doc's `approval` gets the usual fields plus:
 
@@ -131,21 +143,23 @@ Draw the segments in order, inline: `op: "same"` plain, `"add"` **green** (new t
 | `kind` | `note_edit` or `note_delete` |
 | `title` | "OOOR wants to edit a note" / "OOOR wants to delete a note" |
 | `target` | note title or start of the note, and which notebook |
-| `why` | "Adds N word(s), removes M." (edit) / "The note will be removed for good." (delete) |
+| `why` | "+N line(s), -M line(s)." (edit) / "The note will be removed for good." (delete) |
 | `risk` | `normal` (edit) / `high` (delete) |
-| `diff` | the red/green preview — **show it in the approval sheet** |
-| `titleDiff` | only when the title changes (study notes) |
+| `diff` | the +/- text above — **show it in the approval sheet** |
 | `notebook`, `noteId` | which note |
 
 Answer exactly like other approvals (`approvalDecision: {id, decision: "allow" | "deny"}`). No "always allow" option.
 An app that doesn't know these kinds never answers → **expired = not changed** (fails closed). With no approval UI at all
 (`/ai-query-stream`) edits and deletes are refused.
 
-**2. After the change**, the reply's `blocks` get a card:
+**2. After the change**, the tool step's `output` is the same shape `workspace_edit` gives, so the existing renderer works:
 
-```json
-{ "type": "card", "card": { "type": "note_change", "action": "edit" | "delete", "notebook": "study" | "memory",
-  "note_id": "...", "title": "...", "diff": { ... }, "title_diff": { ... } } }
+```
+Study notes / Geography
+@@ line 1 @@
+- The capital of Nigeria is Lagos.
++ The capital of Nigeria is Abuja.
 ```
 
-`delete` cards are all red. `copy_note_to_doc` doesn't ask and returns the normal `doc` card.
+First line = which note (`Study notes / …` or `Memories / …`), then the diff.
+`copy_note_to_doc` doesn't ask and returns the normal `doc` card.

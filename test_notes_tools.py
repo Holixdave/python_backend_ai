@@ -85,36 +85,30 @@ class Base(unittest.TestCase):
 
 
 class Diff(unittest.TestCase):
-    def test_segments_rebuild_old_and_new(self):
-        old, new = "The capital of Nigeria is Lagos.", "The capital of Nigeria is Abuja, since 1991."
-        d = nt.text_diff(old, new)
-        self.assertEqual("".join(s["text"] for s in d["segments"] if s["op"] != "add"), old)
-        self.assertEqual("".join(s["text"] for s in d["segments"] if s["op"] != "del"), new)
-        self.assertIn({"op": "del", "text": "Lagos"}, d["segments"])
-        self.assertTrue(any(s["op"] == "add" and "Abuja" in s["text"] for s in d["segments"]))
-        self.assertEqual((d["added"], d["removed"]), (3, 1))
+    def test_git_style_lines(self):
+        d = nt.note_diff("Hmmm\n24454\nWwww\n111\nkeep", "Hmmm\nQdad\nWwww\nkeep")
+        self.assertEqual(d["text"].split("\n"),
+                         ["@@ line 1 @@", "  Hmmm", "- 24454", "+ Qdad", "  Wwww", "- 111", "  keep"])
+        self.assertEqual((d["added"], d["removed"]), (1, 2))
 
-    def test_delete_is_all_red(self):
-        d = nt.text_diff("gone now", "")
-        self.assertEqual(d["segments"], [{"op": "del", "text": "gone now"}])
+    def test_delete_is_all_minus(self):
+        d = nt.note_diff("gone\nnow", "")
+        self.assertEqual(d["text"].split("\n"), ["@@ line 1 @@", "- gone", "- now"])
         self.assertEqual((d["added"], d["removed"]), (0, 2))
 
-    def test_huge_diff_is_fast_and_capped(self):
-        import time
-        old = "\n".join(f"line a{i} of the note" for i in range(2000))
-        new = "\n".join(f"line b{i} changed" if i % 2 else f"line a{i} of the note" for i in range(2000))
-        t = time.time()
-        d = nt.text_diff(old, new)
-        self.assertLess(time.time() - t, 3)
-        self.assertTrue(d["truncated"])
-        self.assertLessEqual(len(d["segments"]), nt.MAX_SEGMENTS + 1)
+    def test_title_change_comes_first(self):
+        d = nt.note_diff("same", "same", "Geo", "Geography")
+        self.assertEqual(d["text"], "@@ title @@\n- Geo\n+ Geography")
 
-    def test_one_long_line_is_fast(self):
+    def test_long_diff_is_fast_and_capped(self):
         import time
+        old = "\n".join(f"line a{i}" for i in range(5000))
+        new = "\n".join(f"line b{i}" if i % 2 else f"line a{i}" for i in range(5000))
         t = time.time()
-        d = nt.text_diff(" ".join(f"a{i}" for i in range(3000)), " ".join(f"b{i}" if i % 2 else f"a{i}" for i in range(3000)))
+        d = nt.note_diff(old, new)
         self.assertLess(time.time() - t, 3)
-        self.assertGreater(d["added"], 0)
+        self.assertLessEqual(len(d["text"].split("\n")), nt.MAX_DIFF_LINES + 1)
+        self.assertTrue(d["text"].endswith("more lines"))
 
 
 class Tools(Base):
@@ -125,11 +119,11 @@ class Tools(Base):
         self.assertEqual(doc["content"], "The capital of Nigeria is Abuja.")
         self.assertEqual(doc["title"], "Geography")
         self.assertEqual(len([k for k in self.db.store if k.startswith(STUDY + "/")]), 1)   # no duplicate made
-        c = r["card"]
-        self.assertEqual((c["type"], c["action"], c["notebook"], c["note_id"]), ("note_change", "edit", "study", "n1"))
-        self.assertIn({"op": "del", "text": "Lagos"}, c["diff"]["segments"])
-        self.assertIn({"op": "add", "text": "Abuja"}, c["diff"]["segments"])
-        self.assertIn("title_diff", c)
+        self.assertNotIn("card", r)
+        self.assertEqual((r["notebook"], r["note_id"], r["path"]), ("study", "n1", "Study notes / Geography"))
+        self.assertEqual(r["diff"].split("\n"), ["@@ title @@", "- Geo", "+ Geography", "@@ line 1 @@",
+                                                  "- The capital of Nigeria is Lagos.",
+                                                  "+ The capital of Nigeria is Abuja."])
 
     def test_edit_memory_note(self):
         r = nt.edit_note(UID, "m1", "User studies medicine at UNILAG", notebook="memory")
@@ -149,8 +143,8 @@ class Tools(Base):
         r = nt.delete_note(UID, "n1")
         self.assertTrue(r["success"], r)
         self.assertNotIn(f"{STUDY}/n1", self.db.store)
-        self.assertEqual(r["card"]["action"], "delete")
-        self.assertEqual({s["op"] for s in r["card"]["diff"]["segments"]}, {"del"})
+        self.assertNotIn("card", r)
+        self.assertEqual(r["diff"], "@@ line 1 @@\n- The capital of Nigeria is Lagos.")
         self.assertFalse(nt.delete_note(UID, "n1")["success"])
 
     def test_copy_to_doc_leaves_note(self):
@@ -177,8 +171,9 @@ class Gate(Base):
         args = {"note_id": "n1", "content": "The capital of Nigeria is Abuja."}
         self.assertIsNone(ap.check("edit_note", args, {"userid": UID}))
         self.assertEqual(seen[0]["kind"], "note_edit")
-        self.assertIn({"op": "add", "text": "Abuja"}, seen[0]["diff"]["segments"])
-        self.assertEqual(seen[0]["why"], "Adds 1 word(s), removes 1.")
+        self.assertIn("+ The capital of Nigeria is Abuja.", seen[0]["diff"])
+        self.assertIn("- The capital of Nigeria is Lagos.", seen[0]["diff"])
+        self.assertEqual(seen[0]["why"], "+1 line(s), -1 line(s).")
 
     def test_denied_edit_is_blocked(self):
         self._approver(ap.DENY)
@@ -203,6 +198,14 @@ class Gate(Base):
         ap.check("edit_note", {"note_id": "n1", "content": "one"}, ctx)        # same change: approved already
         ap.check("edit_note", {"note_id": "n1", "content": "two"}, ctx)        # new change: ask again
         self.assertEqual(len(seen), 2)
+
+    def test_tool_step_shows_the_diff(self):
+        import json
+        import gpt2_native
+        r = nt.edit_note(UID, "n1", "The capital of Nigeria is Abuja.")
+        out = gpt2_native.tool_output_preview("edit_note", True, json.dumps(r))
+        self.assertEqual(out.split("\n"), ["Study notes / Geo", "@@ line 1 @@",
+                                           "- The capital of Nigeria is Lagos.", "+ The capital of Nigeria is Abuja."])
 
     def test_copy_does_not_ask(self):
         seen = self._approver(ap.DENY)

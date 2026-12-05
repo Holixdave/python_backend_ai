@@ -197,8 +197,8 @@ def _make_approver(ref, state: dict):
             "risk": spec.get("risk", "normal"), "allowAdd": bool(spec.get("allowAdd")),
             "status": "pending", "createdAt": now, "expiresAt": now + timeout_s * 1000,
         }
-        # Note edit/delete requests carry the red/green preview of the change (see notes_tools.text_diff).
-        for k in ("diff", "titleDiff", "notebook", "noteId"):
+        # Note edit/delete requests carry the change as git-style +/- lines (see notes_tools.note_diff).
+        for k in ("diff", "notebook", "noteId"):
             if spec.get(k) is not None:
                 card[k] = spec[k]
         try:

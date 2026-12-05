@@ -705,7 +705,9 @@ def tool_output_preview(tool: str, ok: bool, result_str: str, cap: int = 1500) -
     """Short, human-readable result line(s) for the tap-to-open card."""
     data = _loads(result_str)
     # Edits: show WHAT changed (path + a +/- diff) instead of a raw result blob, so nothing is edited blind.
-    if tool in ("workspace_edit", "workspace_edit_by_intent") and ok and isinstance(data, dict) and data.get("diff"):
+    # Note edits/deletes use the same "path\n+/- diff" output, so the notebook shows them git-style too.
+    if tool in ("workspace_edit", "workspace_edit_by_intent", "edit_note", "delete_note") and ok \
+            and isinstance(data, dict) and data.get("diff"):
         return f"{data.get('path', '')}\n{data['diff']}"[:4000]
     # Writes: say whether the file was created or an existing one was updated.
     if tool in ("workspace_write", "workspace_append", "save_pasted_text") and ok and isinstance(data, dict) and data.get("path"):

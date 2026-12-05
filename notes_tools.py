@@ -7,20 +7,23 @@
 #     "memory"  -> ai_notes/{id}     {note, created_at}              (facts the AI remembers about the user)
 # get_study_notes / get_user_notes now return each note's `id`, which is what these tools take.
 #
+# Diff: the SAME git-style text the workspace edit tools use (gpt2_filediff), so the app paints it with the
+#   component it already has:  "@@ line N @@" header, "- " removed line (red), "+ " added line (green),
+#   "  " unchanged context. No separate card.
+#
 # Approval: edit_note and delete_note ALWAYS ask the user first. gpt2_approvals.needs_approval() calls
-#   approval_spec() below, which reads the note and puts a red/green `diff` on the approval request, so the
-#   user sees exactly what will change before tapping Allow. They fail CLOSED: with no way to ask (old
+#   approval_spec() below, which reads the note and puts that +/- `diff` on the approval request, so the user
+#   sees exactly what will change before tapping Allow. They fail CLOSED: with no way to ask (old
 #   /ai-query-stream path) the change is not made. copy_note_to_doc only creates a new doc, so it doesn't ask.
 #
-# Event: after a change, the tool result carries a `note_change` card ({"type": "card"} block on the reply doc)
-#   with the same diff, so the chat shows what was added (green) and removed (red). See CARDS_CONTRACT.md §8.
+# After the change, the tool result carries `path` + `diff`, and gpt2_native.tool_output_preview() puts them in
+#   the tool step's output, exactly like workspace_edit. See CARDS_CONTRACT.md §8.
 # ─────────────────────────────────────────────────────────────────────────────
-import difflib
 import hashlib
-import re
 from typing import Optional
 
 from card_tools import clip, fail, ok
+from gpt2_filediff import file_diff
 
 NOTEBOOKS = {
     # name: (collection, text field, title field or None, timestamp field)
@@ -30,11 +33,7 @@ NOTEBOOKS = {
 _NOTEBOOK_ALIASES = {"study_notes": "study", "notebook": "study", "jamb": "study", "user": "memory",
                      "user_notes": "memory", "ai_notes": "memory", "about_me": "memory"}
 MAX_NOTE_CHARS = 20_000
-MAX_SEGMENTS = 400          # keeps the approval request / card well under Firestore's 1 MB doc limit
-# A word or punctuation run WITH its trailing spaces is one token: whitespace is never a token of its own, so
-# SequenceMatcher doesn't drown in thousands of identical " " tokens (that made long notes take minutes).
-_TOKEN_RE = re.compile(r"\w+\s*|[^\w\s]+\s*|\s+", re.UNICODE)
-_MAX_WORD_PAIRS = 1_500_000     # above len(old)*len(new) tokens, diff by line instead of by word
+MAX_DIFF_LINES = 80         # longer diffs end with "  … N more lines"
 
 
 class NoteError(Exception):
@@ -83,36 +82,24 @@ def _title(notebook: str, data: dict) -> str:
     return str((data.get(field) if field else "") or data.get("subject") or "")
 
 
-# ── the red / green diff ─────────────────────────────────────────────────────
-def text_diff(old: str, new: str) -> dict:
-    """Word-level diff the app paints inline: segments of op "same" (plain), "add" (green), "del" (red).
-    Reading the segments in order gives the old text if you skip "add", and the new text if you skip "del"."""
-    a, b = _TOKEN_RE.findall(old or ""), _TOKEN_RE.findall(new or "")
-    if len(a) * len(b) > _MAX_WORD_PAIRS:                 # very long notes: by line keeps it fast
-        a, b = (old or "").splitlines(keepends=True), (new or "").splitlines(keepends=True)
-    segs: list = []
-
-    def push(op: str, text: str):
-        if not text:
-            return
-        if segs and segs[-1]["op"] == op:
-            segs[-1]["text"] += text
-        else:
-            segs.append({"op": op, "text": text})
-
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
-        if tag == "equal":
-            push("same", "".join(a[i1:i2]))
-        else:                                            # replace = delete old then add new
-            push("del", "".join(a[i1:i2]))
-            push("add", "".join(b[j1:j2]))
-
-    words = lambda op: sum(len(re.findall(r"\w+", s["text"])) for s in segs if s["op"] == op)
-    added, removed = words("add"), words("del")
-    truncated = len(segs) > MAX_SEGMENTS
-    if truncated:
-        segs = segs[:MAX_SEGMENTS] + [{"op": "same", "text": " …"}]
-    return {"segments": segs, "added": added, "removed": removed, "truncated": truncated}
+# ── the +/- diff ─────────────────────────────────────────────────────────────
+def note_diff(old: str, new: str, old_title: str = "", new_title: str = "") -> dict:
+    """Git-style diff text, same format as workspace_edit:  "- " line removed (red), "+ " line added (green),
+    "  " unchanged, "@@ line N @@" where a change starts. A title change comes first under "@@ title @@"."""
+    lines, added, removed = [], 0, 0
+    if new_title and new_title != old_title:
+        lines.append("@@ title @@")
+        if old_title:
+            lines.append("- " + old_title)
+            removed += 1
+        lines.append("+ " + new_title)
+        added += 1
+    if old != new:
+        a, r, text = file_diff(old or "", new or "", max_lines=MAX_DIFF_LINES)
+        added, removed = added + a, removed + r
+        if text:
+            lines.append(text)
+    return {"text": "\n".join(lines), "added": added, "removed": removed}
 
 
 def _fingerprint(*parts: str) -> str:
@@ -135,26 +122,25 @@ def approval_spec(tool: str, args: dict, userid: Optional[str]) -> Optional[dict
     if tool == "delete_note":
         return {"kind": "note_delete", "tool": tool, "title": "OOOR wants to delete a note",
                 "target": f"{label}  ({where})", "why": "The note will be removed for good.", "risk": "high",
-                "notebook": nb, "noteId": a.get("note_id"), "diff": text_diff(old, ""),
+                "notebook": nb, "noteId": a.get("note_id"), "diff": note_diff(old, "")["text"],
                 "key": f"note_delete:{nb}:{a.get('note_id')}:{_fingerprint(old)}", "failClosed": True}
     new = str(a.get("content") or "")
     new_title = str(a.get("title") or "")
     if not new.strip() or (new == old and (not new_title or new_title == title)):
         return None
-    diff = text_diff(old, new)
-    out = {"kind": "note_edit", "tool": tool, "title": "OOOR wants to edit a note",
-           "target": f"{label}  ({where})", "why": f"Adds {diff['added']} word(s), removes {diff['removed']}.",
-           "risk": "normal", "notebook": nb, "noteId": a.get("note_id"), "diff": diff,
-           "key": f"note_edit:{nb}:{a.get('note_id')}:{_fingerprint(old, new, new_title)}", "failClosed": True}
-    if new_title and new_title != title and NOTEBOOKS[nb][2]:
-        out["titleDiff"] = text_diff(title, new_title)
-    return out
+    d = note_diff(old, new, title, new_title if NOTEBOOKS[nb][2] else "")
+    return {"kind": "note_edit", "tool": tool, "title": "OOOR wants to edit a note",
+            "target": f"{label}  ({where})", "why": f"+{d['added']} line(s), -{d['removed']} line(s).",
+            "risk": "normal", "notebook": nb, "noteId": a.get("note_id"), "diff": d["text"],
+            "key": f"note_edit:{nb}:{a.get('note_id')}:{_fingerprint(old, new, new_title)}", "failClosed": True}
 
 
 # ── tools ────────────────────────────────────────────────────────────────────
-def _card(action: str, nb: str, note_id: str, title: str, diff: dict, **extra) -> dict:
-    return {"type": "note_change", "action": action, "notebook": nb, "note_id": note_id,
-            "title": clip(title, 80), "diff": diff, **extra}
+def _changed(summary: str, nb: str, note_id: str, label: str, d: dict) -> dict:
+    """Result the tool step shows like a workspace edit: `path` line, then the +/- `diff` (no card)."""
+    where = "Study notes" if nb == "study" else "Memories"
+    return ok(summary, path=f"{where} / {clip(label.replace(chr(10), ' '), 60) or 'note'}", diff=d["text"],
+              added=d["added"], removed=d["removed"], notebook=nb, note_id=note_id)
 
 
 def edit_note(userid: str, note_id: str, content: str, title: str = "", notebook: str = "study") -> dict:
@@ -187,11 +173,10 @@ def edit_note(userid: str, note_id: str, content: str, title: str = "", notebook
         if title_field and new_title:
             patch[title_field] = clip(new_title, 200)
         ref.update(patch)
-        diff = text_diff(old, new)
-        extra = {"title_diff": text_diff(old_title, new_title)} if title_field and new_title and new_title != old_title else {}
-        return ok(f"Note updated (+{diff['added']} / -{diff['removed']} words). A card shows the change in green/red — "
-                  "don't repeat the whole note; say in a line what you changed.",
-                  _card("edit", nb, note_id, new_title or old_title or new.replace("\n", " "), diff, **extra))
+        d = note_diff(old, new, old_title, new_title if title_field else "")
+        return _changed(f"Note updated (+{d['added']} / -{d['removed']} lines). The user already sees the change as "
+                        "+/- lines — don't repeat the whole note; say in a line what you changed.",
+                        nb, note_id, new_title or old_title or new, d)
     except NoteError as e:
         return fail(str(e))
     except Exception as e:
@@ -213,8 +198,8 @@ def delete_note(userid: str, note_id: str, notebook: str = "study") -> dict:
         ref, data = _load(userid, nb, note_id)
         old, title = _text(nb, data), _title(nb, data)
         ref.delete()
-        return ok("Note deleted. A card shows what was removed — don't repeat it; confirm in a line.",
-                  _card("delete", nb, note_id, title or old.replace("\n", " "), text_diff(old, "")))
+        return _changed("Note deleted. The user already sees what was removed as - lines — don't repeat it; "
+                        "confirm in a line.", nb, note_id, title or old, note_diff(old, ""))
     except NoteError as e:
         return fail(str(e))
     except Exception as e:
