@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 import os
 import json
 import re
+import asyncio
+import threading
 
 from math_solver import solve_math_with_explanation
 from equation_solver import solve_equation_with_steps
@@ -16,6 +18,8 @@ from lite_stream import lite_events, should_use_lite, LiteUnavailable  # NEW: li
 from starlette.concurrency import iterate_in_threadpool
 from fastapi import Header, HTTPException
 import hmac
+import gpt2_approvals
+from web_stream_helpers import broker as web_approval_broker, chat_title, fallback_name  # NEW: website title + Allow/Deny over the stream
 
 # ── Backend-side chat memory (NEW) ──────────────────────────────────────
 # Same pattern as the working Zindryx/Gemini backend: a DB-backed history
@@ -44,6 +48,8 @@ app.add_middleware(CORSMiddleware, allow_origins=WEB_ORIGINS, allow_methods=["*"
                    expose_headers=["Content-Disposition"], max_age=600)
 from web_files_router import router as web_files_router  # NEW: /web/files/* raw files from the Render disk
 app.include_router(web_files_router)
+from web_chats_router import router as web_chats_router  # NEW: /web/app-chat + /web/chats/* (history for the website)
+app.include_router(web_chats_router)
 app.include_router(tts_router)
 app.include_router(copilot_router)
 app.include_router(ai_jobs_router)
@@ -85,6 +91,10 @@ class QuestionRequest(BaseModel):
     fileUrls: List[str] = Field(default_factory=list)    # NEW — non-image attachments (html/txt/md/etc)
     fileNames: List[str] = Field(default_factory=list)   # NEW — matching filenames, same order as fileUrls
     userid: str = None
+    # NEW (website only, all optional so the app is untouched):
+    isFirst: bool = False      # first message of a brand-new web chat -> the stream sends a `title` event
+    chatId: Optional[str] = None   # echoed back on the `title` event so the page can match it to the chat
+    approvals: bool = False    # the page can show Allow / Deny -> the stream sends `approval` events and waits for /ai-approval
 
 
 # -------------------------------------------------------
@@ -282,6 +292,12 @@ async def ask_ai_stream(request: QuestionRequest, db: Session = Depends(get_db),
     image_urls = request.imageUrls or []
 
     async def event_generator():
+        # NEW: first message of a new website chat -> send the chat's title straight away, before any answer.
+        # No usable text (e.g. only a file) -> a random two-letter fallback name like "CT", "Mi", "nb".
+        if request.isFirst:
+            title = chat_title(user_question, request.fileNames)
+            yield f"data: {json.dumps({'type': 'title', 'title': title or fallback_name(), 'fallback': not title, 'chatId': request.chatId})}\n\n"
+
         if not user_question:
             yield f"data: {json.dumps({'type': 'final', 'answer': 'Please type a question!', 'sources': []})}\n\n"
             return
@@ -319,33 +335,73 @@ async def ask_ai_stream(request: QuestionRequest, db: Session = Depends(get_db),
                 remember_turn(db, request.userid, user_question + note, memory_reply)
                 return
 
-        # 2. Real generator from gpt2_test
+        # 2. Full agent. NEW: it runs in a worker thread and hands events over through a queue, so a tool that
+        # needs the user's OK ("OOOR wants to fetch ...") can pause, push an `approval` event down this same
+        # stream, and wait for the page's POST /ai-approval. Without `approvals` (the app) nothing changes:
+        # no approver is registered, so the gate does nothing exactly as before.
+        loop = asyncio.get_running_loop()
+        q: asyncio.Queue = asyncio.Queue()
+        stop = threading.Event()
+        done = object()
+        uid = request.userid or ""
+
+        def put(item):
+            loop.call_soon_threadsafe(q.put_nowait, item)
+
+        def worker():
+            token = None
+            if request.approvals and uid:
+                token = gpt2_approvals.set_approver(
+                    lambda spec: web_approval_broker.ask(uid, spec, put, stop, gpt2_approvals.FETCH_TIMEOUT_S))
+            try:
+                for ev in ask_gpt2_stream(user_question, history=chat_history, image_urls=image_urls if image_urls else None, file_urls=request.fileUrls or None, file_names=request.fileNames or None, userid=request.userid):
+                    if stop.is_set():
+                        break
+                    put(ev)
+            except Exception as e:
+                print(f"[STREAM] agent crashed: {e!r}")
+                put({"type": "_crash"})
+            finally:
+                if token is not None:
+                    gpt2_approvals.reset_approver(token)
+                put(done)
+
+        threading.Thread(target=worker, daemon=True).start()
+
         final_answer = None
         final_sources = []
         final_images = []
-        for event in ask_gpt2_stream(user_question, history=chat_history, image_urls=image_urls if image_urls else None, file_urls=request.fileUrls or None, file_names=request.fileNames or None, userid=request.userid):
-            if event["type"] == "status":
-                # 'args' and 'call' are the structured tool-call fields (new, additive):
-                # args = {"query": "..."} as JSON, call = "search_web(query='...')" as code.
-                yield f"data: {json.dumps({'type': 'status', 'text': event['text'], 'detail': event.get('detail'), 'icon': event.get('icon'), 'tool': event.get('tool'), 'args': event.get('args'), 'call': event.get('call')}, default=str)}\n\n"
-            elif event["type"] == "think":
-                yield f"data: {json.dumps({'type': 'think', 'step': event.get('step'), 'text': event.get('text'), 'icon': event.get('icon')})}\n\n"
-            elif event["type"] == "think_end":
-                yield f"data: {json.dumps({'type': 'think_end'})}\n\n"
-            elif event["type"] == "ask_user":
-                # The AI asked a multiple-choice question: forward it and stop (no final).
-                # Remember the question so the next turn (the user's tapped answer) has context.
-                yield f"data: {json.dumps({k: v for k, v in event.items()}, default=str)}\n\n"
-                remember_turn(db, request.userid, user_question, event.get("question", ""))
-                return
-            elif event["type"] in ("text", "tool_call", "tool_result", "block"):
-                # Interleaved-stream events (gpt2_native.py): forwarded as they happen, in order.
-                yield f"data: {json.dumps(event, default=str)}\n\n"
-            elif event["type"] == "final":
-                final_answer = event["answer"]
-                final_sources = event.get("sources", [])
-                final_images = event.get("images", [])
-                yield f"data: {json.dumps({'type': 'final', 'answer': event['answer'], 'segments': event.get('segments', []), 'suggestions': event.get('suggestions', []), 'blocks': event.get('blocks', []), 'sources': event.get('sources', []), 'images': event.get('images', []), 'file': event.get('file'), 'files': event.get('files', []), 'codes': event.get('codes', []), 'models': event.get('models', []), 'model_count': event.get('model_count', 0), 'continue_flag': event.get('continue_flag')}, default=str)}\n\n"
+        try:
+            while True:
+                event = await q.get()
+                if event is done:
+                    break
+                if event["type"] == "_crash":
+                    yield f"data: {json.dumps({'type': 'final', 'answer': 'Something went wrong on my side. Please try again.', 'sources': []})}\n\n"
+                elif event["type"] == "status":
+                    # 'args' and 'call' are the structured tool-call fields (new, additive):
+                    # args = {"query": "..."} as JSON, call = "search_web(query='...')" as code.
+                    yield f"data: {json.dumps({'type': 'status', 'text': event['text'], 'detail': event.get('detail'), 'icon': event.get('icon'), 'tool': event.get('tool'), 'args': event.get('args'), 'call': event.get('call')}, default=str)}\n\n"
+                elif event["type"] == "think":
+                    yield f"data: {json.dumps({'type': 'think', 'step': event.get('step'), 'text': event.get('text'), 'icon': event.get('icon')})}\n\n"
+                elif event["type"] == "think_end":
+                    yield f"data: {json.dumps({'type': 'think_end'})}\n\n"
+                elif event["type"] == "ask_user":
+                    # The AI asked a multiple-choice question: forward it and stop (no final).
+                    # Remember the question so the next turn (the user's tapped answer) has context.
+                    yield f"data: {json.dumps({k: v for k, v in event.items()}, default=str)}\n\n"
+                    remember_turn(db, request.userid, user_question, event.get("question", ""))
+                    return
+                elif event["type"] in ("text", "tool_call", "tool_result", "block", "approval", "approval_closed"):
+                    # Interleaved-stream events (gpt2_native.py): forwarded as they happen, in order.
+                    yield f"data: {json.dumps(event, default=str)}\n\n"
+                elif event["type"] == "final":
+                    final_answer = event["answer"]
+                    final_sources = event.get("sources", [])
+                    final_images = event.get("images", [])
+                    yield f"data: {json.dumps({'type': 'final', 'answer': event['answer'], 'segments': event.get('segments', []), 'suggestions': event.get('suggestions', []), 'blocks': event.get('blocks', []), 'sources': event.get('sources', []), 'images': event.get('images', []), 'file': event.get('file'), 'files': event.get('files', []), 'codes': event.get('codes', []), 'models': event.get('models', []), 'model_count': event.get('model_count', 0), 'continue_flag': event.get('continue_flag')}, default=str)}\n\n"
+        finally:
+            stop.set()      # browser closed / Stop pressed -> a waiting approval is cancelled, the worker winds down
 
         # NEW: persist the completed turn once the stream is done — the
         # "final" event above always carries the full answer text plus
@@ -356,8 +412,29 @@ async def ask_ai_stream(request: QuestionRequest, db: Session = Depends(get_db),
             memory_reply = _build_memory_reply(final_answer, final_sources, final_images)
             remember_turn(db, request.userid, user_question, memory_reply)
 
-    # FIXED: Moved 4 spaces to the left out of the inner event_generator block!
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+# -------------------------------------------------------
+# POST /ai-approval — the website's answer to an `approval` event on the stream above.
+# Body: {"id": "<approval id>", "decision": "allow" | "allow_add" | "deny"}. Only the user the question was shown to
+# can answer it; anything unknown / late is simply ignored (the backend already treats silence as "deny").
+# -------------------------------------------------------
+class ApprovalAnswer(BaseModel):
+    id: str
+    decision: str
+
+
+@app.post("/ai-approval")
+async def ai_approval(body: ApprovalAnswer, authorization: Optional[str] = Header(default=None)):
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Sign in first")
+    try:
+        from firebase_admin import auth as _fb_auth
+        uid = _fb_auth.verify_id_token(authorization.split(" ", 1)[1].strip())["uid"]
+    except Exception:
+        raise HTTPException(status_code=401, detail="Session expired. Sign in again.")
+    return {"ok": web_approval_broker.answer(uid, body.id, body.decision)}
 
 
 
