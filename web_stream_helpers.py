@@ -91,7 +91,7 @@ class ApprovalBroker:
         self._pending: Dict[str, dict] = {}
 
     def ask(self, uid: str, spec: dict, emit, stop: Optional[threading.Event] = None,
-            default_timeout_s: int = 120) -> str:
+            default_timeout_s: int = 120, on_add=None) -> str:
         approval_id = uuid.uuid4().hex[:16]
         timeout_s = max(10, int(spec.get("timeoutS") or default_timeout_s))
         now = int(time.time() * 1000)
@@ -119,6 +119,11 @@ class ApprovalBroker:
                 if slot["event"].wait(timeout=0.5):
                     d = slot["decision"]
                     result = d if d in _VALID else DENY
+                    if result == ALLOW_ADD and on_add and card["target"]:
+                        try:            # "Allow and add": remember the link in the user's supported list
+                            on_add(uid, card["target"])
+                        except Exception as e:
+                            print(f"[WEB-APPROVAL] could not save supported link: {type(e).__name__}: {e}")
                     emit({"type": "approval_closed", "id": approval_id,
                           "status": "approved" if result in (ALLOW, ALLOW_ADD) else "denied"})
                     return result
@@ -142,3 +147,19 @@ class ApprovalBroker:
 
 
 broker = ApprovalBroker()
+
+
+# ── supported links: port of the app's SupportedLinksService.linkToRemember ───
+_GH = re.compile(r"^https?://(?:www\.)?github\.com/([^/?#\s]+)/([^/?#\s]+)", re.I)
+
+
+def link_to_remember(target: str) -> str:
+    """GitHub links are remembered as https://github.com/owner/repo, anything else as the exact target."""
+    t = (target or "").strip()
+    m = _GH.match(t)
+    if m:
+        repo = m.group(2)
+        if repo.lower().endswith(".git"):
+            repo = repo[:-4]
+        return f"https://github.com/{m.group(1)}/{repo}"
+    return t

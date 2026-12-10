@@ -345,6 +345,8 @@ async def ask_ai_stream(request: QuestionRequest, db: Session = Depends(get_db),
         done = object()
         uid = request.userid or ""
 
+        from web_chats_router import add_supported_link as _add_link
+
         def put(item):
             loop.call_soon_threadsafe(q.put_nowait, item)
 
@@ -352,7 +354,7 @@ async def ask_ai_stream(request: QuestionRequest, db: Session = Depends(get_db),
             token = None
             if request.approvals and uid:
                 token = gpt2_approvals.set_approver(
-                    lambda spec: web_approval_broker.ask(uid, spec, put, stop, gpt2_approvals.FETCH_TIMEOUT_S))
+                    lambda spec: web_approval_broker.ask(uid, spec, put, stop, gpt2_approvals.FETCH_TIMEOUT_S, on_add=_add_link))
             try:
                 for ev in ask_gpt2_stream(user_question, history=chat_history, image_urls=image_urls if image_urls else None, file_urls=request.fileUrls or None, file_names=request.fileNames or None, userid=request.userid):
                     if stop.is_set():

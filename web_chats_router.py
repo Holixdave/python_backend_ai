@@ -150,3 +150,128 @@ def delete_chat(chat_id: str, authorization: Optional[str] = Header(default=None
     uid = _uid(authorization)
     _user(uid).collection("web_chats").document(_check_id(chat_id)).delete()
     return {"ok": True}
+
+
+
+# ── AI settings shared with the app: users/{uid}/ai_config/settings ──────────
+# web_search (bool, default true) and supported_links (list of https:// strings) are the same fields the app's
+# options sheet reads and writes, so a change on the website shows up in the app and the other way round.
+class AiSettingsBody(BaseModel):
+    webSearch: Optional[bool] = None
+    supportedLinks: Optional[List[str]] = None
+
+
+class AddLinksBody(BaseModel):
+    text: str = Field(..., max_length=20000)
+
+
+def _settings_ref(uid: str):
+    return _user(uid).collection("ai_config").document("settings")
+
+
+def _read_settings(uid: str) -> dict:
+    import gpt2_approvals
+    d = {}
+    snap = _settings_ref(uid).get()
+    if snap.exists:
+        d = snap.to_dict() or {}
+    ws = d.get("web_search")
+    return {"webSearch": ws if isinstance(ws, bool) else True,
+            "supportedLinks": gpt2_approvals.normalize_links(d.get("supported_links"))}
+
+
+def add_supported_link(uid: str, target: str) -> None:
+    """Used by the approval flow's "Allow and add to supported pages"."""
+    import gpt2_approvals
+    from web_stream_helpers import link_to_remember
+    cur = _read_settings(uid)["supportedLinks"]
+    new = gpt2_approvals.normalize_links(cur + [link_to_remember(target)])
+    _settings_ref(uid).set({"supported_links": new}, merge=True)
+    gpt2_approvals._links_cache.pop(uid, None)
+
+
+@router.get("/ai-settings")
+def get_ai_settings(authorization: Optional[str] = Header(default=None)):
+    return _read_settings(_uid(authorization))
+
+
+@router.put("/ai-settings")
+def put_ai_settings(body: AiSettingsBody, authorization: Optional[str] = Header(default=None)):
+    import gpt2_approvals
+    uid = _uid(authorization)
+    upd: dict = {}
+    if body.webSearch is not None:
+        upd["web_search"] = bool(body.webSearch)
+    if body.supportedLinks is not None:
+        upd["supported_links"] = gpt2_approvals.normalize_links(body.supportedLinks)
+    if upd:
+        _settings_ref(uid).set(upd, merge=True)
+        gpt2_approvals._links_cache.pop(uid, None)
+    return _read_settings(uid)
+
+
+@router.post("/supported-links")
+def add_supported_links(body: AddLinksBody, authorization: Optional[str] = Header(default=None)):
+    """Paste one or more links. Returns {added, supportedLinks}; added == 0 means "No valid links found"."""
+    import gpt2_approvals
+    uid = _uid(authorization)
+    cur = _read_settings(uid)["supportedLinks"]
+    found = gpt2_approvals.normalize_links(body.text)
+    merged = gpt2_approvals.normalize_links(cur + found)
+    added = max(0, len(merged) - len(cur))
+    if found and added:
+        _settings_ref(uid).set({"supported_links": merged}, merge=True)
+        gpt2_approvals._links_cache.pop(uid, None)
+    return {"added": added, "valid": len(found), "supportedLinks": merged}
+
+
+# ── like / dislike + the AI disclaimer: same Firestore layout the app uses ───
+#   users/{uid}/message_feedback/{messageId} = {type: "like"|"dislike", updatedAt}
+#   performance/{auto}                        = {feedback, reason, suggestions, question, aiAnswer, timestamp}
+#   disclaimer_test/main                      = {txt, sub_txt, cat_url}
+class FeedbackBody(BaseModel):
+    type: str = Field(..., pattern="^(like|dislike)$")
+    reason: str = Field("", max_length=200)
+    suggestions: str = Field("", max_length=2000)
+    question: str = Field("", max_length=4000)
+    answer: str = Field("", max_length=20000)
+
+
+@router.get("/feedback")
+def get_feedback(authorization: Optional[str] = Header(default=None)):
+    uid = _uid(authorization)
+    out = {}
+    for d in _user(uid).collection("message_feedback").limit(2000).stream():
+        t = (d.to_dict() or {}).get("type")
+        if t in ("like", "dislike"):
+            out[d.id] = t
+    return {"feedback": out}
+
+
+@router.put("/feedback/{message_id}")
+def put_feedback(message_id: str, body: FeedbackBody, authorization: Optional[str] = Header(default=None)):
+    uid = _uid(authorization)
+    if not _ID.match(message_id):
+        raise HTTPException(status_code=400, detail="Bad message id")
+    ref = _user(uid).collection("message_feedback").document(message_id)
+    if ref.get().exists:
+        return {"ok": True, "already": True}        # like the app: one vote per reply
+    ref.set({"type": body.type, "updatedAt": firestore.SERVER_TIMESTAMP})
+    firestore.client().collection("performance").add({
+        "feedback": body.type, "reason": body.reason, "suggestions": body.suggestions,
+        "question": body.question, "aiAnswer": body.answer, "timestamp": firestore.SERVER_TIMESTAMP,
+        "source": "web", "uid": uid,
+    })
+    return {"ok": True}
+
+
+@router.get("/disclaimer")
+def get_disclaimer(authorization: Optional[str] = Header(default=None)):
+    _uid(authorization)
+    d = {}
+    try:
+        snap = firestore.client().collection("disclaimer_test").document("main").get()
+        d = snap.to_dict() or {} if snap.exists else {}
+    except Exception:
+        d = {}
+    return {"text": (d.get("txt") or "").strip(), "subText": d.get("sub_txt") or "", "url": d.get("cat_url") or ""}
