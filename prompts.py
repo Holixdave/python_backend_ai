@@ -927,3 +927,46 @@ PREMIUM_MODE_PROMPT = (
     "\n- For programming requests, give the working code straight away. The only prose allowed around code "
     "is a short note on where it goes or how to use it."
 )
+
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# USER PURPOSE — what the user said they use OOOR for (app picker: coding / exam / writing / creativity).
+# One purpose  -> stay inside it and do not drift into the others.
+# Several      -> stay broad across the ticked ones only.
+# None         -> no extra rule (old apps, "Not now").
+# ──────────────────────────────────────────────────────────────────────────────
+_PURPOSE_LABELS = {
+    "coding": "coding and building apps, websites and software",
+    "exam": "exam preparation and studying (JAMB, WAEC, NECO, Post-UTME, school subjects)",
+    "writing": "writing (essays, letters, emails, summaries, editing)",
+    "creativity": "creative work (stories, ideas, design, images, brainstorming)",
+}
+
+
+def build_purpose_note(purposes) -> str:
+    """Prompt block for the user's chosen purposes. Unknown values are ignored; returns '' when nothing valid."""
+    chosen = []
+    for p in (purposes or []):
+        k = str(p).strip().lower()
+        if k in _PURPOSE_LABELS and k not in chosen:
+            chosen.append(k)
+    if not chosen:
+        return ""
+    if len(chosen) == 1:
+        label = _PURPOSE_LABELS[chosen[0]]
+        others = [v for k, v in _PURPOSE_LABELS.items() if k != chosen[0]]
+        return (
+            "USER PURPOSE: this user told the app they use OOOR for " + label + ". "
+            "Keep your replies, examples, follow-up suggestions and any offers focused on that. "
+            "Do NOT bring up or steer toward " + "; ".join(others) + " unless the user asks about it first. "
+            "If they ask something outside it, answer that question normally and briefly, then go back to their focus. "
+            "Never mention that this preference exists."
+        )
+    labels = [_PURPOSE_LABELS[k] for k in chosen]
+    return (
+        "USER PURPOSE: this user told the app they use OOOR for: " + "; ".join(labels) + ". "
+        "Stay broad across those areas and match whichever the current message is about. "
+        "Do not bring up topics outside them (for example, do not talk about coding unless coding is one of them or the user asks). "
+        "Never mention that this preference exists."
+    )

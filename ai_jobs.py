@@ -96,6 +96,7 @@ class JobRequest(BaseModel):
     imageUrls: List[str] = Field(default_factory=list)
     fileUrls: List[str] = Field(default_factory=list)
     fileNames: List[str] = Field(default_factory=list)
+    purposes: List[str] = Field(default_factory=list)   # what the user uses OOOR for (app picker)
 
 
 # ── small helpers ───────────────────────────────────────────────────────────
@@ -506,6 +507,7 @@ def _run_job(uid: str, req: JobRequest, query: str, premium: bool, model_name: s
                 file_names=req.fileNames or None,
                 userid=uid,
                 premium_mode=premium,
+                purposes=req.purposes or None,
             ):
                 if state["cancel"]:
                     break

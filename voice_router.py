@@ -28,7 +28,7 @@ from starlette.concurrency import run_in_threadpool
 
 MAX_BYTES = 12 * 1024 * 1024
 MIN_BYTES = 1500                       # shorter than this is a mic tap, not speech
-RATE_PER_MIN = 30
+RATE_PER_MIN = 90                      # live speak sends a caption clip every ~2s while you talk
 GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_CHAT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"

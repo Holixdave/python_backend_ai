@@ -282,6 +282,7 @@ class LiveRequest(BaseModel):
     voice: bool = True                       # the text was SPOKEN by the user
     interrupted: bool = False                # the user cut the previous spoken reply short
     spokenSoFar: Optional[str] = None        # what the user actually heard of that reply
+    purposes: List[str] = Field(default_factory=list)   # what the user uses OOOR for
     heardConfidence: Optional[float] = None  # 0..1 from the speech recogniser, when it gives one
 
 
@@ -354,7 +355,7 @@ async def ai_live_stream(request: LiveRequest, db: Session = Depends(get_db)):
                 for ev in ask_gpt2_stream(
                     question, history=history, image_urls=image_urls or None,
                     file_urls=request.fileUrls or None, file_names=request.fileNames or None,
-                    userid=request.userid, extra_system_prompt=LIVE_SPEAK_PROMPT + _turn_note(request),
+                    userid=request.userid, extra_system_prompt=LIVE_SPEAK_PROMPT + _turn_note(request), purposes=request.purposes or None,
                 ):
                     loop.call_soon_threadsafe(q.put_nowait, ev)
             except Exception as e:  # noqa: BLE001

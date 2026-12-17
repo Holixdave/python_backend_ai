@@ -303,7 +303,7 @@ def _current_datetime_line() -> str:
 
 # NEUTRAL_SYSTEM_PROMPT (identity/tone/formatting/code/math rules) moved to
 # prompts.py — see that file's header for the full map.
-from prompts import NEUTRAL_SYSTEM_PROMPT
+from prompts import NEUTRAL_SYSTEM_PROMPT, build_purpose_note
 import skills  # skills/ folder: pre-answer rules + post-answer checks (honesty, brevity, ...)
 
 # Questions about the assistant/app itself are answered from OOOR_IDENTITY
@@ -544,6 +544,7 @@ def ask_gpt2(
     extra_system_prompt: Optional[str] = None,
     copilot_mode: bool = False,
     premium_mode: bool = False,
+    purposes: Optional[list] = None,
 ) -> dict:
     """
     Non-streaming entry point — unchanged signature/behaviour for existing
@@ -553,7 +554,7 @@ def ask_gpt2(
     Internally just drains _ask_gpt2_core() and keeps the final result.
     """
     final = None
-    for event in _ask_gpt2_core(prompt, history=history, image_urls=image_urls, file_urls=file_urls, file_names=file_names, userid=userid, extra_system_prompt=extra_system_prompt, copilot_mode=copilot_mode, premium_mode=premium_mode):
+    for event in _ask_gpt2_core(prompt, history=history, image_urls=image_urls, file_urls=file_urls, file_names=file_names, userid=userid, extra_system_prompt=extra_system_prompt, copilot_mode=copilot_mode, premium_mode=premium_mode, purposes=purposes):
         if event["type"] == "final":
             final = event
     return {
@@ -576,6 +577,7 @@ def ask_gpt2_stream(
     extra_system_prompt: Optional[str] = None,
     copilot_mode: bool = False,
     premium_mode: bool = False,
+    purposes: Optional[list] = None,
 ):
     """
     Streaming entry point for the /ai-query-stream SSE endpoint. Yields the
@@ -584,7 +586,7 @@ def ask_gpt2_stream(
     copilot_mode are optional and default to None/False, so existing
     callers are unaffected.
     """
-    yield from _ask_gpt2_core(prompt, history=history, image_urls=image_urls, file_urls=file_urls, file_names=file_names, userid=userid, extra_system_prompt=extra_system_prompt, copilot_mode=copilot_mode, premium_mode=premium_mode)
+    yield from _ask_gpt2_core(prompt, history=history, image_urls=image_urls, file_urls=file_urls, file_names=file_names, userid=userid, extra_system_prompt=extra_system_prompt, copilot_mode=copilot_mode, premium_mode=premium_mode, purposes=purposes)
 
 
 def _sources_from_tool_result(tool_name: str, tool_result: str, ai_args: dict) -> list:
@@ -660,6 +662,7 @@ def _ask_gpt2_core(
     extra_system_prompt: Optional[str] = None,
     copilot_mode: bool = False,
     premium_mode: bool = False,
+    purposes: Optional[list] = None,
 ):
     """
     Shared generator. extra_system_prompt (optional, default None) lets a
@@ -980,6 +983,10 @@ def _ask_gpt2_core(
         # instead of generic/dated guesses — this is the actual fix for
         # "the AI doesn't know web design well."
         current_identity += "\n\n" + DESIGN_GUIDELINES
+
+    _purpose = build_purpose_note(purposes)
+    if _purpose:
+        current_identity += "\n\n" + _purpose
 
     if extra_system_prompt:
         # Client-supplied system prompt (e.g. Cline's tool-format
