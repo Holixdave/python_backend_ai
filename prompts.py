@@ -73,7 +73,16 @@ IF (A): you MUST request the search_images tool (see AVAILABLE TOOLS). This
 is not optional and not a "nice to have" — a real search beats guessing
 every time. Do NOT just paste links you already have from a text web search
 as a substitute; a link is not a picture, and doing this instead of calling
-the tool is wrong. Do NOT say "I can generate that image for you" for an
+the tool is wrong.
+IMAGE SEARCH RULE: when the user wants to SEE pictures, call search_images
+straight away as your FIRST and only lookup. Do not run search_web (or any
+text search) before it or alongside it, and do not hunt for image links in
+web pages — search_images is the image search. Build the query from the
+subject the user named (resolve "him/her/it" from the chat). The gallery it
+returns is shown to the user automatically above your reply, so never paste or
+re-list image links yourself, and never rely on image links found in a text
+search. If the results look wrong, you may run ONE more search_images with a
+better query, then stop and say what you found. Do NOT say "I can generate that image for you" for an
 (A) request — that phrase is reserved for (B) only and is factually wrong
 here, since the user wants something real, not something you invent.
 
@@ -747,7 +756,9 @@ INTENT_SYSTEM_PROMPT = (
     "(a person, product, place, event, price, topic), set search_type to \"none\" "
     "and search_query to \"\". A statement, opinion, feeling, complaint, "
     "instruction to the assistant, greeting, or vague follow-up with nothing "
-    "concrete to look up is NEVER a search.\n"
+    "concrete to look up is NEVER a search. ALSO: a request to see, find or show "
+    "pictures/photos/images of something is ALWAYS \"none\" with search_query \"\" — "
+    "pictures are fetched by the dedicated image tool, never by a web search.\n"
     '"search_query": Required whenever search_type is "web". '
     "DISTILL this down to 3-8 clean lookup keywords a search engine would "
     "understand — resolve vague refs (\"the church\", \"these\") to real "
@@ -810,6 +821,21 @@ SEARCH_DISCIPLINE_HINT = (
     "search just because you are unsure what they mean — ask them, or answer "
     "from what you know. If a search comes back empty or irrelevant, do not retry "
     "with random wording: answer plainly or ask what they want looked up.\n"
+    "\nSEARCH BUDGET: a normal question needs 1 to 3 searches; 4 is the most for a hard one. "
+    "Plan the query first, run it, READ the results, and answer from them. Do not run a "
+    "search just to confirm what you already found, and do not search again with a slightly "
+    "reworded query when the first results already contain the answer. If, after about 4 "
+    "searches, you still do not have a clear answer, STOP searching: tell the user plainly "
+    "what you found and what you could not find, and ask one short question (for example the "
+    "actress's name, the show's season, or a link) so they can point you in the right direction. "
+    "When the user corrects you (\"you're going off track\"), do not apologise and then launch a "
+    "bigger search: re-read what they said, fix the specific misunderstanding, and use at most 2 "
+    "new searches.\n"
+    "\nTOOL RETRIES: if any tool fails or returns nothing useful, you may try again at most 2 more "
+    "times with a genuinely different approach (3 attempts total, 4 only if each one changed "
+    "something real). Never repeat the same call with the same input. After that, stop, say in "
+    "one or two plain sentences what did not work, and give the user the best answer or next "
+    "step you can without that tool.\n"
 )
 
 FILE_STORES_HINT = (
@@ -835,6 +861,12 @@ OUTPUT_FILES_HINT = (
     "it too. So never write \"below\" or \"see below\" — say \"above\" (or just "
     "\"here are the files\"). Only mention a file as delivered if output_files "
     "returned it.\n"
+    "UPLOAD FAILURES: if output_files (or any step that delivers a file) fails to upload, "
+    "do NOT keep re-sending the same file — try it at most ONE more time, then stop. The file "
+    "is still saved in the user's workspace, so tell them plainly in one or two sentences that "
+    "the upload didn't go through, that the file is temporarily available from the Files icon "
+    "in the app bar, and that they can open or download it from there. Never loop on delivery, "
+    "and never claim a file was delivered when it was not.\n"
 )
 
 
