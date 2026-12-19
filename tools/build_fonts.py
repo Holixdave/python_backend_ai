@@ -73,6 +73,10 @@ CATEGORY = {
     "display/handwriting": "Oswald BebasNeue Anton DancingScript Pacifico Exo2 Comfortaa Lobster Caveat "
                            "IndieFlower AmaticSC".split(),
     "symbols (fallback for maths/science glyphs)": "NotoSansMath NotoSansSymbols NotoSansSymbols2".split(),
+    # NotoColorEmoji-Regular.ttf is NOT built here: the Dockerfile copies it from apt (fonts-noto-color-emoji)
+    # into /app/fonts. It is listed so FONTS.txt keeps its [emoji] section if the file is present when this runs.
+    "emoji (colour bitmap font: Pillow only, use pf.emoji_image / pf.draw_text - reportlab, fpdf2 and matplotlib "
+    "cannot draw it)": ["NotoColorEmoji"],
 }
 
 
