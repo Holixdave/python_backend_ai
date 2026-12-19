@@ -105,3 +105,6 @@ NotoSansMath: Regular   || lacks: naira, yoruba-letters, sub/superscripts
 NotoSansSymbols: Light, Regular, Medium, SemiBold, Bold   || lacks: naira, yoruba-letters, sub/superscripts, arrows, greek, maths
 NotoSansSymbols2: Regular   || lacks: naira, yoruba-letters, sub/superscripts, arrows, greek, maths
 
+[emoji (colour bitmap font: Pillow only, use pf.emoji_image / pf.draw_text - reportlab, fpdf2 and matplotlib cannot draw it)]
+NotoColorEmoji: Regular   || all emoji (skin tones, flags, keycaps, families); no letters or digits
+
