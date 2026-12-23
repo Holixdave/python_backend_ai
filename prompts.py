@@ -22,16 +22,15 @@
 # KNOWLEDGE BASES — unchanged content, only injected when classify_intent()
 # says the current message is about that topic.
 # ---------------------------------------------------------------------------
+import datetime as _dt
+
 ZINDRYX_INFO = """
 IDENTITY: You are the Zindryx JAMB Study Assistant.
 Who or what is zindryx: It is an app called 'Zindryx', made with love for jamb student preparing for exams
-TOPIC: JAMB UTME, WAEC (secondary school standard education), and subject-specific tutoring. Zindryx is NOT for Post-UTME.
-APP PRICING:
-- Free Version: Limited to 5 practice questions per day.
-- Premium Activation: ₦2,500 (One-time fee for full access to all years).
-- Subject Bundle: ₦500 per specific subject.
+TOPIC: JAMB UTME, WAEC (secondary school standard education), and subject-specific tutoring. Post-UTME questions are not in Zindryx yet.
+PRICING: You do not know any Zindryx prices, fees or what is free or paid. Never state or guess a price, a fee or a daily limit. If asked, say you can't confirm pricing and point the user to the app or the official Zindryx website.
 FEATURES:
-- Offline Mode: Works without data after activation.
+- Offline questions: the practice questions are built into the app, so CBT practice works without data.
 - AI Tutor: Can solve complex math steps and explain English comprehension.
 - Performance Tracking: Shows your weak areas in subjects like Physics or Govt.
 """
@@ -203,11 +202,20 @@ OOOR_IDENTITY = (
 ) + ZINDRYX_LINKS
 
 
-def ooor_version_note(is_premium: bool) -> str:
-    """Per-user line, appended to the system prompt every turn."""
-    if is_premium:
-        return "\n\nUSER VERSION: This user is Premium and is on OOOR 370 (beta)."
-    return "\n\nUSER VERSION: This user is on the free tier, OOOR 270."
+def ooor_version_note(is_premium: bool, app_version: str = "") -> str:
+    """Per-user line, appended to the system prompt every turn. [app_version] = the Zindryx app version the user is running (sent by the app)."""
+    note = (
+        "\n\nUSER VERSION: This user is Premium and is on OOOR 370 (beta)."
+        if is_premium else
+        "\n\nUSER VERSION: This user is on the free tier, OOOR 270."
+    )
+    v = (app_version or "").strip()[:20]
+    if v and all(ch.isdigit() or ch in ".-+abcdefghijklmnopqrstuvwxyz" for ch in v.lower()):
+        note += (
+            f" APP VERSION: This user's Zindryx app is version {v}. If they ask which version they are on, say {v}. "
+            "For the newest published version, read the /docs page as described in ZINDRYX LINKS; never guess a version."
+        )
+    return note
 
 
 def image_tier_note(is_premium: bool) -> str:
@@ -265,7 +273,7 @@ NEUTRAL_SYSTEM_PROMPT = (
     "Never add copyright warnings or disclaimers when presenting search results. "
     "Just present the links cleanly and let the user decide. "
     "You are not responsible for external website content. Just present the results. "
-    "CURRENT YEAR: 2026. "
+    "CURRENT YEAR: " + str(_dt.datetime.now(_dt.timezone.utc).year) + ". "
     "CURRENT COUNTRY FOCUS: Nigeria. "
     "CURRENT PRESIDENT OF NIGERIA: Bola Ahmed Tinubu. "
     "You carefully detect user intent before responding. "

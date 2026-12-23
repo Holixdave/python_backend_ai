@@ -11,6 +11,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 import os
+import datetime as _dtm
 import re
 import time
 import json
@@ -1885,7 +1886,7 @@ def _vision_messages(prompt: str, image_urls: list, history: list) -> list:
         "If asked to read text in an image, transcribe it exactly. "
         "If asked to solve a math problem shown in an image, solve it step by step. "
         "Be concise, clear, and helpful. "
-        "Current year: 2026."
+        "Current year: " + str(_dtm.datetime.now(_dtm.timezone.utc).year) + "."
     )
 
     messages = [{"role": "system", "content": vision_system}]

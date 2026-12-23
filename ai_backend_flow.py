@@ -73,7 +73,7 @@ def classify_intent(prompt: str, history: List[Dict] = None) -> Dict:
 
     # FORCE WEB SEARCH for date questions - never use knowledge cutoff for dates
     date_keywords = [
-        "2026", "2025", "when", "date", "release", "results", "announced", 
+        "2027", "2026", "2025", "when", "date", "release", "results", "announced", 
         "exam date", "result date", "utme", "jamb", "registration", "timeline",
         "deadline", "how long", "how many days", "what time"
     ]
@@ -236,7 +236,7 @@ BASE_IDENTITY = """You are OOOR, a helpful AI assistant.
 - If you're unsure, say so plainly rather than guessing.
 
 ** CRITICAL DATE RULE: **
-- ANY question about dates, timelines, "when will", "2026", results release, exam dates, etc 
+- ANY question about dates, timelines, "when will", "2026", "2027", results release, exam dates, etc 
   MUST trigger a web search. NEVER use your knowledge cutoff for current-year events or dates.
 - Always search for current information about JAMB, UTME, or any Nigerian exams.
 - If dates haven't been announced, say so after searching, don't guess.

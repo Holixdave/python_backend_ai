@@ -545,6 +545,7 @@ def ask_gpt2(
     copilot_mode: bool = False,
     premium_mode: bool = False,
     purposes: Optional[list] = None,
+    app_version: Optional[str] = None,
 ) -> dict:
     """
     Non-streaming entry point — unchanged signature/behaviour for existing
@@ -554,7 +555,7 @@ def ask_gpt2(
     Internally just drains _ask_gpt2_core() and keeps the final result.
     """
     final = None
-    for event in _ask_gpt2_core(prompt, history=history, image_urls=image_urls, file_urls=file_urls, file_names=file_names, userid=userid, extra_system_prompt=extra_system_prompt, copilot_mode=copilot_mode, premium_mode=premium_mode, purposes=purposes):
+    for event in _ask_gpt2_core(prompt, history=history, image_urls=image_urls, file_urls=file_urls, file_names=file_names, userid=userid, extra_system_prompt=extra_system_prompt, copilot_mode=copilot_mode, premium_mode=premium_mode, purposes=purposes, app_version=app_version):
         if event["type"] == "final":
             final = event
     return {
@@ -578,6 +579,7 @@ def ask_gpt2_stream(
     copilot_mode: bool = False,
     premium_mode: bool = False,
     purposes: Optional[list] = None,
+    app_version: Optional[str] = None,
 ):
     """
     Streaming entry point for the /ai-query-stream SSE endpoint. Yields the
@@ -586,7 +588,7 @@ def ask_gpt2_stream(
     copilot_mode are optional and default to None/False, so existing
     callers are unaffected.
     """
-    yield from _ask_gpt2_core(prompt, history=history, image_urls=image_urls, file_urls=file_urls, file_names=file_names, userid=userid, extra_system_prompt=extra_system_prompt, copilot_mode=copilot_mode, premium_mode=premium_mode, purposes=purposes)
+    yield from _ask_gpt2_core(prompt, history=history, image_urls=image_urls, file_urls=file_urls, file_names=file_names, userid=userid, extra_system_prompt=extra_system_prompt, copilot_mode=copilot_mode, premium_mode=premium_mode, purposes=purposes, app_version=app_version)
 
 
 def _sources_from_tool_result(tool_name: str, tool_result: str, ai_args: dict) -> list:
@@ -663,6 +665,7 @@ def _ask_gpt2_core(
     copilot_mode: bool = False,
     premium_mode: bool = False,
     purposes: Optional[list] = None,
+    app_version: Optional[str] = None,
 ):
     """
     Shared generator. extra_system_prompt (optional, default None) lets a
@@ -839,7 +842,7 @@ def _ask_gpt2_core(
     # Free users are never blocked from image generation; this only tells the
     # model which tier it is talking to.
     user_is_premium = is_user_premium(userid)
-    current_identity += ooor_version_note(user_is_premium) + image_tier_note(user_is_premium)
+    current_identity += ooor_version_note(user_is_premium, app_version or "") + image_tier_note(user_is_premium)
 
     # ── Inject web search results if needed (saved-docs auto-search was removed) ──
     sources = []

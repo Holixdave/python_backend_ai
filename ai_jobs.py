@@ -97,6 +97,7 @@ class JobRequest(BaseModel):
     fileUrls: List[str] = Field(default_factory=list)
     fileNames: List[str] = Field(default_factory=list)
     purposes: List[str] = Field(default_factory=list)   # what the user uses OOOR for (app picker)
+    appVersion: Optional[str] = None   # the Zindryx app's real versionName, sent by the app
 
 
 # ── small helpers ───────────────────────────────────────────────────────────
@@ -508,6 +509,7 @@ def _run_job(uid: str, req: JobRequest, query: str, premium: bool, model_name: s
                 userid=uid,
                 premium_mode=premium,
                 purposes=req.purposes or None,
+                app_version=req.appVersion,
             ):
                 if state["cancel"]:
                     break

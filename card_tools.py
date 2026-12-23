@@ -18,7 +18,7 @@ import requests
 
 # Sent to every provider we call (OpenStreetMap/Nominatim and Photon ask for a real contact; MCP servers see it too).
 CONTACT = "zindryx@gmail.com"
-APP_VERSION = "1.1.6"        # keep in step with versionName in the Android app's build.gradle.kts
+APP_VERSION = "1.1.7"        # keep in step with versionName in the Android app's build.gradle.kts
 UA = f"ZindryxBackend/{APP_VERSION} (study assistant; contact: {CONTACT})"
 TIMEOUT_S = 8
 

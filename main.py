@@ -95,6 +95,7 @@ class QuestionRequest(BaseModel):
     isFirst: bool = False      # first message of a brand-new web chat -> the stream sends a `title` event
     chatId: Optional[str] = None   # echoed back on the `title` event so the page can match it to the chat
     purposes: List[str] = Field(default_factory=list)   # what the user uses OOOR for (coding/exam/writing/creativity), from the app's picker
+    appVersion: Optional[str] = None   # the Zindryx app's real versionName, sent by the app
     approvals: bool = False    # the page can show Allow / Deny -> the stream sends `approval` events and waits for /ai-approval
 
 
@@ -357,7 +358,7 @@ async def ask_ai_stream(request: QuestionRequest, db: Session = Depends(get_db),
                 token = gpt2_approvals.set_approver(
                     lambda spec: web_approval_broker.ask(uid, spec, put, stop, gpt2_approvals.FETCH_TIMEOUT_S, on_add=_add_link))
             try:
-                for ev in ask_gpt2_stream(user_question, history=chat_history, image_urls=image_urls if image_urls else None, file_urls=request.fileUrls or None, file_names=request.fileNames or None, userid=request.userid, purposes=request.purposes or None):
+                for ev in ask_gpt2_stream(user_question, history=chat_history, image_urls=image_urls if image_urls else None, file_urls=request.fileUrls or None, file_names=request.fileNames or None, userid=request.userid, purposes=request.purposes or None, app_version=request.appVersion):
                     if stop.is_set():
                         break
                     put(ev)
