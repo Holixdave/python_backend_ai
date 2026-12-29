@@ -663,6 +663,7 @@ _LABELS = {
     "save_study_note": lambda a: "Saving a study note",
     "get_study_notes": lambda a: "Checking your study notes",
     "view_image": lambda a: "Looking at the image",
+    "zindryx_guide": lambda a: "Checking the Zindryx guide",
     "read_note": lambda a: "Opening your note",
     "edit_note": lambda a: "Editing your note",
     "delete_note": lambda a: "Deleting your note",

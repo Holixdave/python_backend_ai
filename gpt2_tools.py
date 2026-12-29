@@ -358,6 +358,7 @@ from mcp_connect import mcp_list_servers, mcp_list_tools, mcp_call_tool
 from audio_tool import transcribe_audio_file
 from notes_tools import read_note, edit_note, delete_note, copy_note_to_doc
 from image_view import view_image
+from zindryx_guide import zindryx_guide
 
 TOOL_REGISTRY.update({
     "search_places": search_places, "get_sports": get_sports, "get_election_results": get_election_results,
@@ -366,10 +367,11 @@ TOOL_REGISTRY.update({
     "share_doc": share_doc, "export_doc": export_doc,
     "mcp_list_servers": mcp_list_servers, "mcp_list_tools": mcp_list_tools, "mcp_call_tool": mcp_call_tool,
     "transcribe_audio_file": transcribe_audio_file,
-    "view_image": view_image,
+    "view_image": view_image, "zindryx_guide": zindryx_guide,
     "read_note": read_note, "edit_note": edit_note, "delete_note": delete_note, "copy_note_to_doc": copy_note_to_doc,
 })
 TOOL_DESCRIPTIONS.update({
+    "zindryx_guide": "Facts about the ZINDRYX app itself, one topic per call: app_map (where things are: tabs, settings, chat menu), exam_facts (JAMB UTME rules), support (password reset, login lock, device limit, reporting), capabilities (what OOOR can and cannot do), tone, release (latest version), safety, leaderboard (ranking and weekly prize), whats_new, progress_style (loading indicator look). Call it ONLY when the user asks how to use or find something in Zindryx, needs Zindryx support, or asks about its design; do not call it for general study questions.",
     "view_image": "LOOK at one picture by its link and answer a question about it — an image you made with generate_image (check it came out right before you say it did), one from search_images, or any image URL. Not for the user's attached photos (analyze_image) or workspace files and videos (design_check).",
     "read_note": "Open ONE saved note in full by its id (from get_study_notes or get_user_notes). Only open the notes you need; read a note before editing it.",
     "edit_note": "Change an EXISTING saved note in place — use this, never save_study_note/save_user_note, when the user wants a note fixed, reworded or added to. Get its id from get_study_notes (notebook='study') or get_user_notes (notebook='memory'), open it with read_note, then pass the COMPLETE new text. The user sees a green/red preview and must approve; if they decline, don't retry.",
