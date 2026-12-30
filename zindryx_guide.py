@@ -18,12 +18,20 @@ Bottom tabs: Home, Chat, Profile, Stats, Hub.
 • Inside any chat, the three-dot menu has: View profile / Group info, Pinned messages, Mute notifications, Theme, Search in chat, Media links and docs, Clear chat (clears only for you), Block (private chats).
 • Stats tab: your study dashboard and exam performance.
 • Hub tab: announcements with comments, and channels you can follow.
-• Settings sections: General (Appearance, Mute notifications for reminders, Haptic feedback), Premium (Upgrade to Pro, Hide my ID on the leaderboard, Payment status), Privacy and Security, Chat and Appearance (Tab layout, Chat Settings, Font Settings, Language, Voice and dictation, Link opening), Exam recovery (Resume unfinished exams), Account (Invite friends, log out).
+• Settings sections: General (Appearance, Mute notifications for reminders, Haptic feedback), Premium (Upgrade to Pro, Hide my ID on the leaderboard, Payment status), Privacy and Security, Chat and Appearance (a switch 'Chats, calls and channels' (turn off to use OOOR and study tools only and save data), Tab layout (choose the order of the bottom tabs), Chat Settings, Font Settings (only 'HXF Hub default' or 'System default'), Language, Voice and dictation, Link opening), Exam recovery (Resume unfinished exams), Account (Invite friends, log out).
 • Reaching Settings (three ways): (1) tap the Menu (hamburger) icon in the top bar to open the side drawer, then tap Settings; (2) on Home or Stats tap the moon/sun icon in the top bar, a quick menu opens, then tap 'All settings'; (3) on the Stats tab use the Settings shortcut.
 • Side drawer (hamburger Menu icon): your profile header with edit, Help & Support, Exam History, Helpers, Join WhatsApp Channel, Send Feedback, Settings, Logout.
-• Moon/sun quick menu (Home and Stats top bar): Theme (light, dark, system), Haptic feedback, Message sounds, Font style, and 'All settings'.
+• Moon/sun quick menu (Home and Stats top bar): a THEME row with three buttons (Light, Dark, Auto = follow the phone) that switch the theme right away with one tap, then Haptic feedback, Message sounds, 'Font style' (opens Font Settings) and 'All settings'. This is the fastest way to switch to dark mode.
 • Stats tab shortcuts: Library (notes and content), Leaderboard, Settings, and OOOR (AI assistant).
 • The exact tiles on Home are loaded online and can change, so do not promise a specific tile; if unsure say 'look on the Home screen'.""",
+
+    "look": """LOOK AND COLOURS OF ZINDRYX (use only these; never invent hex codes or other colours)
+• Brand/accent colour: purple #BB86FC. App bar: soft lilac #E7DCFB (light mode).
+• Buttons: black in light mode, milk-white in dark mode (not purple).
+• Light mode: cream page #F6F5F2 with white cards. Dark mode: near black #121211 with dark grey cards #1F1F1D.
+• Chat bubbles you send are deep purple. Fonts: Lora (serif) in most of the app and a more readable font on chat, exam and notes screens.
+• Zindryx is NOT navy blue or teal. For another app's colours, say you are not sure unless you looked them up.
+• To change theme: tap the moon/sun icon on Home or Stats and pick Light, Dark or Auto. Fonts: open Settings and scroll to the section headed CHAT & APPEARANCE (a section heading, not a setting you open); tap the row 'Font Settings' (subtitle 'App-wide font style'), then use the 'Font style' dropdown. The moon/sun menu also has a 'Font style' shortcut to the same screen. There are only TWO choices: 'HXF Hub default' (the app's own style) and 'System default' (your phone's font). Never name other fonts such as Poppins or Roboto.""",
 
     "exam_facts": """JAMB UTME FACTS (stable)
 • A candidate writes 4 subjects: Use of English (compulsory) plus 3 others that match the course.
@@ -83,12 +91,12 @@ The newest published Zindryx version is whatever the Version history on the Zind
 _ALIASES = {"map": "app_map", "where": "app_map", "navigation": "app_map", "exam": "exam_facts", "jamb": "exam_facts",
             "help": "support", "login": "support", "password": "support", "can_do": "capabilities", "features": "capabilities",
             "language": "tone", "version": "release", "rules": "safety", "rewards": "leaderboard", "new": "whats_new",
-            "loading": "progress_style", "progress": "progress_style", "spinner": "progress_style"}
+            "loading": "progress_style", "colour": "look", "colours": "look", "color": "look", "colors": "look", "theme": "look", "design": "look", "brand": "look", "dark_mode": "look", "font": "look", "progress": "progress_style", "spinner": "progress_style"}
 
 
 def zindryx_guide(topic: str = "") -> dict:
     """
-    Look up facts about the Zindryx app itself. topic is one of: app_map, exam_facts, support, capabilities, tone,
+    Look up facts about the Zindryx app itself. topic is one of: app_map, look, exam_facts, support, capabilities, tone,
     release, safety, leaderboard, whats_new, progress_style. Call only when the user asks about Zindryx.
     """
     key = (topic or "").strip().lower().replace(" ", "_").replace("-", "_")
