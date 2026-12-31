@@ -25,6 +25,11 @@ Bottom tabs: Home, Chat, Profile, Stats, Hub.
 • Stats tab shortcuts: Library (notes and content), Leaderboard, Settings, and OOOR (AI assistant).
 • The exact tiles on Home are loaded online and can change, so do not promise a specific tile; if unsure say 'look on the Home screen'.""",
 
+    "identity": """WHAT OOOR MEANS
+• OOOR stands for "Out of Ordinary Responses". It is the name of Zindryx's AI assistant (spelled with three O's).
+• Say exactly that. Never invent another expansion (for example "Omni-Oriented Operational Reasoner" is WRONG).
+• Tiers: free is OOOR 270, premium is OOOR 370 (beta).""",
+
     "look": """LOOK AND COLOURS OF ZINDRYX (use only these; never invent hex codes or other colours)
 • Brand/accent colour: purple #BB86FC. App bar: soft lilac #E7DCFB (light mode).
 • Buttons: black in light mode, milk-white in dark mode (not purple).
@@ -91,12 +96,12 @@ The newest published Zindryx version is whatever the Version history on the Zind
 _ALIASES = {"map": "app_map", "where": "app_map", "navigation": "app_map", "exam": "exam_facts", "jamb": "exam_facts",
             "help": "support", "login": "support", "password": "support", "can_do": "capabilities", "features": "capabilities",
             "language": "tone", "version": "release", "rules": "safety", "rewards": "leaderboard", "new": "whats_new",
-            "loading": "progress_style", "colour": "look", "colours": "look", "color": "look", "colors": "look", "theme": "look", "design": "look", "brand": "look", "dark_mode": "look", "font": "look", "progress": "progress_style", "spinner": "progress_style"}
+            "loading": "progress_style", "ooor": "identity", "name": "identity", "meaning": "identity", "ooor_name": "identity", "who": "identity", "about": "identity", "colour": "look", "colours": "look", "color": "look", "colors": "look", "theme": "look", "design": "look", "brand": "look", "dark_mode": "look", "font": "look", "progress": "progress_style", "spinner": "progress_style"}
 
 
 def zindryx_guide(topic: str = "") -> dict:
     """
-    Look up facts about the Zindryx app itself. topic is one of: app_map, look, exam_facts, support, capabilities, tone,
+    Look up facts about the Zindryx app itself. topic is one of: app_map, identity, look, exam_facts, support, capabilities, tone,
     release, safety, leaderboard, whats_new, progress_style. Call only when the user asks about Zindryx.
     """
     key = (topic or "").strip().lower().replace(" ", "_").replace("-", "_")
