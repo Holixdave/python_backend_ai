@@ -92,6 +92,8 @@ services:
       # image. Leave any of these blank and that provider is just skipped,
       # nothing breaks. Free-tier accounts never touch these keys at all —
       # they always use Pollinations (no key needed, already wired).
+      - key: FLAQ_API_KEY       # flaq.ai, tried first for premium
+        sync: false
       - key: BFL_API_KEY        # Black Forest Labs — Flux Pro
         sync: false
       - key: STABILITY_API_KEY

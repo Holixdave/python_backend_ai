@@ -636,6 +636,8 @@ STABILITY_API_KEY = os.getenv("STABILITY_API_KEY")
 BFL_API_KEY = os.getenv("BFL_API_KEY")            # Black Forest Labs — Flux
 IDEOGRAM_API_KEY = os.getenv("IDEOGRAM_API_KEY")
 RECRAFT_API_KEY = os.getenv("RECRAFT_API_KEY")
+FLAQ_API_KEY = os.getenv("FLAQ_API_KEY")          # flaq.ai
+FLAQ_IMAGE_MODEL = os.getenv("FLAQ_IMAGE_MODEL") or "z-image"
 
 # Free accounts get UNLIMITED image generation (Pollinations) — no quota, no counter.
 
@@ -676,6 +678,7 @@ def _build_image_provider_chain(prompt: str) -> list:
     key just means "one less option", never a crash.
     """
     providers = [
+        {"name": "flaq", "enabled": bool(FLAQ_API_KEY), "call": _generate_flaq},
         {"name": "flux", "enabled": bool(BFL_API_KEY), "call": _generate_flux},
         {"name": "stability", "enabled": bool(STABILITY_API_KEY), "call": _generate_stability},
         {"name": "ideogram", "enabled": bool(IDEOGRAM_API_KEY), "call": _generate_ideogram},
@@ -686,6 +689,44 @@ def _build_image_provider_chain(prompt: str) -> list:
         # other prompt keeps the default Flux -> Stability -> Recraft order.
         providers.sort(key=lambda p: p["name"] != "ideogram")
     return [p for p in providers if p["enabled"]]
+
+
+def _generate_flaq(prompt: str, aspect_ratio: str = "1:1") -> Optional[str]:
+    """Flaq AI: submit a task, then poll until it succeeds or fails."""
+    if not FLAQ_API_KEY:
+        return None
+    headers = {"Authorization": f"Bearer {FLAQ_API_KEY}", "Content-Type": "application/json"}
+    width, height = (int(x) for x in aspect_ratio.split(":"))  # Flaq takes a ratio, not pixels
+    try:
+        submit = requests.post(
+            "https://api.flaq.ai/api/v1/image/task",
+            headers=headers,
+            json={"model_name": FLAQ_IMAGE_MODEL, "prompt": prompt, "width": width, "height": height},
+            timeout=30,
+        )
+        submit.raise_for_status()
+        task_id = (submit.json().get("data") or {}).get("task_id")
+        if not task_id:
+            print(f"[IMAGE] flaq gave no task_id: {submit.text[:200]}")
+            return None
+        deadline = time.time() + 90
+        while time.time() < deadline:
+            time.sleep(3)
+            poll = requests.get(f"https://api.flaq.ai/api/v1/image/{task_id}", headers=headers, timeout=15)
+            poll.raise_for_status()
+            data = poll.json().get("data") or {}
+            status = data.get("task_status")
+            if status == "succeed":
+                images = (data.get("task_result") or {}).get("images") or []
+                return images[0].get("url") if images else None
+            if status == "failed":
+                print(f"[IMAGE] flaq failed: {data.get('task_status_msg')}")
+                return None
+        print("[IMAGE] flaq timed out")
+        return None
+    except Exception as e:
+        print(f"[IMAGE] flaq exception: {e}")
+        return None
 
 
 def _generate_stability(prompt: str, aspect_ratio: str = "1:1") -> Optional[str]:
@@ -721,20 +762,20 @@ def _generate_flux(prompt: str, aspect_ratio: str = "1:1") -> Optional[str]:
     w, h = dims.get(aspect_ratio, (1024, 1024))
     try:
         submit = requests.post(
-            "https://api.bfl.ml/v1/flux-pro-1.1",
+            "https://api.bfl.ai/v1/flux-pro-1.1",
             headers={"x-key": BFL_API_KEY, "Content-Type": "application/json"},
             json={"prompt": prompt, "width": w, "height": h},
             timeout=30,
         )
         submit.raise_for_status()
-        request_id = submit.json().get("id")
-        if not request_id:
+        polling_url = submit.json().get("polling_url")
+        if not polling_url:
             return None
         for _ in range(30):  # ~30s max wait
             time.sleep(1)
             poll = requests.get(
-                "https://api.bfl.ml/v1/get_result",
-                headers={"x-key": BFL_API_KEY}, params={"id": request_id}, timeout=15,
+                polling_url,
+                headers={"x-key": BFL_API_KEY}, timeout=15,
             )
             data = poll.json()
             status = data.get("status")
