@@ -97,6 +97,7 @@ _TOOL_PHRASES = {
     "workspace_copy": "I'm copying that file into your workspace.",
     "remove_background": "I'm removing the background now.",
     "create_image": "Give me a moment while I create that image.",
+    "edit_image": "Give me a moment while I edit that image.",
     "generate_image": "Give me a moment while I create that image.",
     "run_code": "I'm running that code now.",
     "redisplay_file": "Let me bring that file back up.",

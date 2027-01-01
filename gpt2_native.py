@@ -629,6 +629,7 @@ _LABELS = {
     "search_web": lambda a: f"Searching for {_short(a.get('query'))}" if a.get("query") else "Searching the web",
     "search_images": lambda a: f"Searching images for {_short(a.get('query'))}" if a.get("query") else "Searching images",
     "generate_image": lambda a: "Generating an image",
+    "edit_image": lambda a: "Editing the image",
     "create_image": lambda a: "Drawing an image",
     "remove_background": lambda a: "Removing the background",
     "analyze_image": lambda a: "Looking at the image",
@@ -867,7 +868,7 @@ def blocks_from_result(tool: str, args: dict, result_str: str, ok: bool, shown_i
         imgs = [d for d in data if isinstance(d, dict) and d.get("image")]
         if imgs:
             out.append({"kind": "images", "images": imgs})
-    elif tool == "generate_image" and isinstance(data, dict):
+    elif tool in ("generate_image", "edit_image") and isinstance(data, dict):
         imgs = [d for d in (data.get("images") or []) if isinstance(d, dict) and d.get("image")]
         if imgs:
             out.append({"kind": "images", "images": imgs})

@@ -204,6 +204,7 @@ from gpt2_functions import (
     schedule_reminder,
     redisplay_images,
     generate_image,
+    edit_image,
     is_web_search_enabled,
 )
 from gpt2_sandbox import run_code
@@ -278,6 +279,7 @@ TOOL_REGISTRY = {
     "get_study_notes": get_study_notes,
     "schedule_reminder": schedule_reminder,
     "generate_image": generate_image,
+    "edit_image": edit_image,
     "run_code": run_code,
     "ask_user": ask_user,
     # Persistent per-user workspace (gpt2_workspace.py)
@@ -322,6 +324,7 @@ TOOL_DESCRIPTIONS = {
     "save_study_note": "Save a drafted question or note to the user's JAMB study notebook.",
     "get_study_notes": "List the user's saved JAMB study notes — id, title, size and date only (a short preview if untitled), not the text. Then open the ones you need with read_note.",
     "schedule_reminder": "Schedule a push-notification reminder for the user at a specific future time.",
+    "edit_image": "Change an EXISTING picture (add, remove, replace, restyle). Use this, not generate_image, when the user wants changes to an image already shown or uploaded. instruction = the change plus 'keep everything else the same'. image_url = the newest version of that picture (leave empty for the last one made). target = the object being replaced or removed, if any. Premium only.",
     "generate_image": "Generate a brand-new AI image from a text description and show it in a real gallery, same as search_images.",
     "run_code": "Actually execute code you wrote (python/javascript/bash) in a sandbox and get back real stdout/stderr/exit_code — use this whenever the user asks you to run/execute/test code, not just to verify build_file's output. Supports an optional packages list (python only) to auto-install third-party imports like numpy/requests before running — no separate pip install step needed. To READ files the user already has, pass input_files=[workspace paths/folders] — they are copied into ./inputs/ for that run (open('inputs/data.csv')); without it the code starts in an EMPTY folder and cannot see any workspace file. For a whole project with its own files/tests use workspace_run. To produce a real file (audio, image, pdf, zip, csv, etc.), write it into the ./outputs/ folder from your code, e.g. open('outputs/tone.wav','wb'); every file saved there lands in your workspace under outputs/ and is listed in `saved_to_workspace` — it is NOT shown to the user until you call output_files with those paths. Never claim the user has a file unless output_files returned it.",
     "ask_user": "Ask the user a quick multiple-choice question in a bottom sheet in their app (2-6 options, optional 'Other' box). Pass questions=[...] (max 3) to ask several related questions in one sheet; if the app can only show one, only the first appears, so put the most important first and ask the next after they answer. Use it when the request is genuinely ambiguous and a wrong guess would waste their time. The turn stops when you call it and their answer comes back as their next message — so write nothing else in that reply.",

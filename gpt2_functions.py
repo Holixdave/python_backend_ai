@@ -911,6 +911,152 @@ def is_user_premium(userid: Optional[str]) -> bool:
         return False
 
 
+# ── Image editing ─────────────────────────────────────────────────────────
+_LAST_IMAGE = {}  # userid -> newest image URL (cleared on restart)
+FLAQ_EDIT_MODEL = os.getenv("FLAQ_EDIT_MODEL") or "qwen-image-2.0-edit"
+BFL_EDIT_MODEL = os.getenv("BFL_EDIT_MODEL") or "flux-2-pro"
+
+
+def _is_public_https(url: str) -> bool:
+    import ipaddress, socket, urllib.parse
+    try:
+        parts = urllib.parse.urlparse(url)
+        if parts.scheme != "https" or not parts.hostname:
+            return False
+        return all(ipaddress.ip_address(a[4][0]).is_global for a in socket.getaddrinfo(parts.hostname, 443))
+    except Exception:
+        return False
+
+
+def _download_image(url: str) -> Optional[bytes]:
+    if not _is_public_https(url):
+        return None
+    r = requests.get(url, timeout=60, allow_redirects=False)
+    ok = r.status_code == 200 and r.headers.get("content-type", "").startswith("image/")
+    return r.content if ok and len(r.content) <= 10_000_000 else None
+
+
+def _save_copy(url: str) -> str:
+    """Keep our own copy so the link doesn't expire. Falls back to the original link."""
+    try:
+        data = _download_image(url)
+        return (data and _host_image_bytes(data, "png")) or url
+    except Exception as e:
+        print(f"[IMAGE] save copy failed: {e}")
+        return url
+
+
+def _edit_flaq(url, instruction, target):
+    if not FLAQ_API_KEY:
+        return None
+    headers = {"Authorization": f"Bearer {FLAQ_API_KEY}", "Content-Type": "application/json"}
+    r = requests.post("https://api.flaq.ai/api/v1/image/task", headers=headers, timeout=30,
+                      json={"model_name": FLAQ_EDIT_MODEL, "prompt": instruction, "image_url_list": [url]})
+    r.raise_for_status()
+    task_id = (r.json().get("data") or {}).get("task_id")
+    deadline = time.time() + 90
+    while task_id and time.time() < deadline:
+        time.sleep(3)
+        data = requests.get(f"https://api.flaq.ai/api/v1/image/{task_id}", headers=headers, timeout=15).json().get("data") or {}
+        if data.get("task_status") == "succeed":
+            images = (data.get("task_result") or {}).get("images") or []
+            return images[0].get("url") if images else None
+        if data.get("task_status") == "failed":
+            print(f"[IMAGE] flaq edit failed: {data.get('task_status_msg')}")
+            return None
+    return None
+
+
+def _edit_flux(url, instruction, target):
+    if not BFL_API_KEY:
+        return None
+    headers = {"x-key": BFL_API_KEY, "Content-Type": "application/json"}
+    r = requests.post(f"https://api.bfl.ai/v1/{BFL_EDIT_MODEL}", headers=headers, timeout=30,
+                      json={"prompt": instruction, "input_image": url})
+    r.raise_for_status()
+    polling_url = r.json().get("polling_url")
+    deadline = time.time() + 90
+    while polling_url and time.time() < deadline:
+        time.sleep(2)
+        data = requests.get(polling_url, headers=headers, timeout=15).json()
+        if data.get("status") == "Ready":
+            return (data.get("result") or {}).get("sample")
+        if data.get("status") in ("Error", "Failed", "Content Moderated", "Request Moderated", "Task not found"):
+            return None
+    return None
+
+
+def _edit_stability(url, instruction, target):
+    # Only replaces a named object, so it needs `target`.
+    image = STABILITY_API_KEY and target and _download_image(url)
+    if not image:
+        return None
+    r = requests.post("https://api.stability.ai/v2beta/stable-image/edit/search-and-replace",
+                      headers={"Authorization": f"Bearer {STABILITY_API_KEY}", "Accept": "image/*"},
+                      files={"image": ("image.png", image)},
+                      data={"prompt": instruction, "search_prompt": target, "output_format": "png"}, timeout=90)
+    r.raise_for_status()
+    return _host_image_bytes(r.content, "png")
+
+
+def _edit_recraft(url, instruction, target):
+    # Redraws from the old picture; low strength stays closer to it.
+    image = RECRAFT_API_KEY and _download_image(url)
+    if not image:
+        return None
+    r = requests.post("https://external.api.recraft.ai/v1/images/imageToImage",
+                      headers={"Authorization": f"Bearer {RECRAFT_API_KEY}"},
+                      files={"image": ("image.png", image)},
+                      data={"prompt": instruction, "strength": "0.35"}, timeout=90)
+    r.raise_for_status()
+    return (r.json().get("data") or [{}])[0].get("url")
+
+
+def _edit_ideogram(url, instruction, target):
+    image = IDEOGRAM_API_KEY and _download_image(url)
+    if not image:
+        return None
+    r = requests.post("https://api.ideogram.ai/v1/ideogram-v3/remix",
+                      headers={"Api-Key": IDEOGRAM_API_KEY},
+                      files={"image": ("image.png", image, "image/png")},
+                      data={"prompt": instruction, "image_weight": "80"}, timeout=90)
+    r.raise_for_status()
+    return (r.json().get("data") or [{}])[0].get("url")
+
+
+def edit_image(instruction: str, image_url: str = "", target: str = "", userid: Optional[str] = None):
+    """Generator, same events as generate_image."""
+    def fail(msg):
+        return {"type": "image_result", "success": False, "images": [], "error": msg}
+
+    image_url = image_url or _LAST_IMAGE.get(userid, "")
+    if not instruction or not image_url:
+        yield fail("need an instruction and an image_url")
+        return
+    if not is_user_premium(userid):
+        yield fail("image editing is a Premium feature")
+        return
+    if not _is_public_https(image_url):
+        yield fail("image_url must be a public https link")
+        return
+    yield {"type": "status", "text": "Editing image...", "detail": instruction[:60], "icon": "image"}
+    # Best at keeping the original comes first.
+    for name, call in (("flux", _edit_flux), ("flaq", _edit_flaq), ("stability", _edit_stability),
+                       ("recraft", _edit_recraft), ("ideogram", _edit_ideogram)):
+        try:
+            result = call(image_url, instruction[:1000], target)
+        except Exception as e:
+            print(f"[IMAGE_EDIT] {name} failed: {e}")
+            continue
+        if result:
+            final = _save_copy(result)
+            _LAST_IMAGE[userid] = final
+            yield {"type": "image_result", "success": True, "images": [
+                {"image": final, "thumbnail": final, "title": instruction[:80], "source": f"AI-edited ({name})"}]}
+            return
+    yield fail("no editing provider succeeded")
+
+
 def generate_image(prompt: str, width: int = 1024, height: int = 1024, userid: Optional[str] = None):
     """
     Generator — yields {"type": "status", ...} progress events while the
@@ -973,6 +1119,8 @@ def generate_image(prompt: str, width: int = 1024, height: int = 1024, userid: O
             yield {"type": "status", "text": f"Trying {provider['name']}...", "detail": None, "icon": "image"}
             image_url = provider["call"](prompt, aspect_ratio)
             if image_url:
+                image_url = _save_copy(image_url)
+                _LAST_IMAGE[userid] = image_url
                 print(f"[IMAGE_GEN] {provider['name']} succeeded for userid={userid!r}")
                 yield {
                     "type": "image_result",
@@ -996,6 +1144,7 @@ def generate_image(prompt: str, width: int = 1024, height: int = 1024, userid: O
         f"https://image.pollinations.ai/prompt/{encoded}"
         f"?width={width}&height={height}&seed={seed}&nologo=true"
     )
+    _LAST_IMAGE[userid] = url
     yield {
         "type": "image_result",
         "success": True,

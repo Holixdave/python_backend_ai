@@ -84,7 +84,7 @@ _MARKERS = (
 # Names of our own tools — never shown to a user, who only sees plain-words chips.
 _TOOL_NAMES = (
     "analyze_image", "ask_user", "create_image", "fetch_document", "fetch_github_file",
-    "fetch_page_preview_image", "fetch_webpage", "generate_image", "get_study_notes",
+    "fetch_page_preview_image", "fetch_webpage", "edit_image", "generate_image", "get_study_notes",
     "get_user_notes", "get_user_profile", "output_files", "publish_page", "remove_background",
     "run_code", "save_study_note", "save_user_note", "schedule_reminder", "search_github",
     "search_images", "search_web", "result_more", "build_file", "edit_file",

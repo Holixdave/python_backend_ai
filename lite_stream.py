@@ -44,6 +44,7 @@ _HEAVY = re.compile(
     r"|\b(download|run (the |this )?code|python script|write (me )?(a )?(code|program|script)|"
     r"build (me )?(a |an )?(app|website|web ?page|game)|generate (an? )?image|create (an? )?image|"
     r"draw (me )?(a|an)\b|make (an? )?(logo|poster)|"
+    r"(add|remove|change|replace|edit)\b[^.?!\n]{0,60}\b(image|picture|photo|pic)|"
     r"latest|news|today|tonight|right now|current (news|affairs|events|price)|trending|price of|weather|"
     r"search (the )?(web|internet|online)|google|browse|workspace|github|video|audio|voice)\b",
     re.I,

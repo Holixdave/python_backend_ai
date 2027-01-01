@@ -386,6 +386,7 @@ from gpt2_functions import (
     web_search_off_note,
     save_uploads_to_workspace,
     DESIGN_GUIDELINES,
+    edit_image,
     generate_image,       # NEW — was only reachable via the generic
                            # execute_tool() path, which swallowed its
                            # status events. Special-cased below instead.
@@ -1530,6 +1531,25 @@ def _ask_gpt2_core(
                     if isinstance(img, dict) else img
                     for img in gen_event.get("images", [])
                 ]
+                session_context["image_results"] = image_results
+        elif call_data["tool"] == "edit_image":
+            edit_event = None
+            for event in edit_image(
+                instruction=call_data["args"].get("instruction") or "",
+                image_url=call_data["args"].get("image_url") or "",
+                target=call_data["args"].get("target") or "",
+                userid=session_context["userid"],
+            ):
+                if event.get("type") == "image_result":
+                    edit_event = event
+                else:
+                    event["tool"] = "generate_image"  # reuse the loading card
+                    yield event
+            success = bool(edit_event and edit_event.get("success"))
+            tool_result = json.dumps(edit_event, default=str) if edit_event else "Tool produced no output."
+            if success:
+                image_results = [{**img, "generated": True, "model": GENERATED_IMAGE_MODEL_NAME}
+                                 for img in edit_event["images"]]
                 session_context["image_results"] = image_results
         elif call_data["tool"] == "run_code":
             # Same reason as generate_image just above: run_code is a
